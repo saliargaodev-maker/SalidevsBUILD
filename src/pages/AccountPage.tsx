@@ -21,7 +21,7 @@ import { Booking, EventRegistration, Order } from '../types/domain';
 export function AccountPage() {
   usePageMeta(
     'My Account',
-    'Sign in with your email and password to manage your SABAI profile, reservations, orders, and event registrations.'
+    'Sign in with your Gmail or username and password to manage your SABAI profile and inquiries.'
   );
 
   const { user, profile, authReady, emailVerified, isAdmin, logOut, refreshProfile, showToast } =
@@ -151,7 +151,7 @@ export function AccountPage() {
             <UserIcon className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" aria-hidden="true" />
             <EmailAuthPanel
               title="My Account"
-              subtitle="Sign in or create an account with your email (such as Gmail) and password to manage your profile and inquiries."
+              subtitle="Sign in or create an account using your Gmail address, optional username, and password."
             />
           </div>
         </section>

@@ -10,6 +10,7 @@ export const auth = getAuth(app);
 export const ADMIN_EMAILS = [
   'saliargaodev@gmail.com',
   'callekennethkenneth@gmail.com',
+  'saliargaoboardridingass@gmail.com',
 ] as const;
 
 export function isAdminEmail(email?: string | null): boolean {

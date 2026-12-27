@@ -56,9 +56,14 @@ interface AppContextValue {
   authModalMode: AuthMode;
   openAuthModal: (mode?: AuthMode) => void;
   closeAuthModal: () => void;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<void>;
-  sendPasswordReset: (email: string) => Promise<void>;
+  signInWithIdentifier: (identifier: string, password: string) => Promise<void>;
+  signUpWithEmail: (
+    displayName: string,
+    username: string,
+    email: string,
+    password: string
+  ) => Promise<void>;
+  sendPasswordReset: (emailOrUsername: string) => Promise<string>;
   resendVerificationEmail: () => Promise<void>;
   reloadCurrentUser: () => Promise<boolean>;
   logOut: () => Promise<void>;
@@ -311,13 +316,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       case 'auth/invalid-credential':
       case 'auth/wrong-password':
       case 'auth/user-not-found':
-        return 'Incorrect email or password. Please check your details and try again.';
+        return 'Incorrect Gmail/username or password. Please check your details and try again.';
       case 'auth/email-already-in-use':
-        return 'An account with this email already exists. Try signing in instead.';
+        return 'An account with this Gmail already exists. Try signing in instead.';
       case 'auth/weak-password':
         return 'Password must be at least 6 characters long.';
       case 'auth/invalid-email':
-        return 'Please enter a valid email address.';
+        return 'Please enter a valid Gmail or email address.';
       case 'auth/too-many-requests':
         return 'Too many attempts. Please wait a moment and try again.';
       case 'auth/operation-not-allowed':
@@ -327,14 +332,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signInWithEmail = useCallback(
-    async (email: string, password: string) => {
+  const getActionCodeSettings = () => {
+    const base = import.meta.env.BASE_URL || '/';
+    return {
+      url: `${window.location.origin}${base}auth-action`,
+      handleCodeInApp: false,
+    };
+  };
+
+  const normalizeUsername = (raw: string): string =>
+    raw.trim().toLowerCase().replace(/^@/, '');
+
+  const resolveEmailFromIdentifier = async (identifier: string): Promise<string> => {
+    const cleaned = identifier.trim();
+    if (!cleaned) {
+      throw new Error('Please enter your Gmail or username.');
+    }
+    if (cleaned.includes('@')) {
+      return cleaned.toLowerCase();
+    }
+    const uname = normalizeUsername(cleaned);
+    if (!/^[a-z0-9_.]{3,30}$/.test(uname)) {
+      throw new Error('Enter a valid Gmail address or username (3–30 letters, numbers, _ or .).');
+    }
+    const snap = await getDoc(doc(db, 'usernames', uname));
+    if (!snap.exists()) {
+      throw new Error('Username not found. Please check the spelling or sign in with your Gmail.');
+    }
+    const data = snap.data() as { email?: string };
+    if (!data?.email) {
+      throw new Error('Could not resolve that username. Please sign in with your Gmail.');
+    }
+    return data.email.trim().toLowerCase();
+  };
+
+  const signInWithIdentifier = useCallback(
+    async (identifier: string, password: string) => {
       setSigningIn(true);
       try {
-        await signInWithEmailAndPassword(auth, email.trim(), password);
+        const email = await resolveEmailFromIdentifier(identifier);
+        await signInWithEmailAndPassword(auth, email, password);
         setAuthModalOpen(false);
         showToast('Signed in successfully.');
       } catch (err) {
+        if (err instanceof Error && !('code' in (err as object))) {
+          throw err;
+        }
         throw new Error(mapAuthError(err));
       } finally {
         setSigningIn(false);
@@ -344,20 +387,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signUpWithEmail = useCallback(
-    async (displayName: string, email: string, password: string) => {
+    async (displayName: string, rawUsername: string, email: string, password: string) => {
       setSigningIn(true);
       try {
         const cleanName = displayName.trim().slice(0, 120) || 'SABAI Member';
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: cleanName });
-        try {
-          await sendEmailVerification(cred.user);
-        } catch {
-          // Non-blocking: user can resend from the verification banner
+        const cleanEmail = email.trim().toLowerCase();
+        const uname = normalizeUsername(rawUsername);
+
+        if (uname) {
+          if (!/^[a-z0-9_.]{3,30}$/.test(uname)) {
+            throw new Error('Username must be 3–30 characters using letters, numbers, _ or . only.');
+          }
+          const existingUname = await getDoc(doc(db, 'usernames', uname));
+          if (existingUname.exists()) {
+            throw new Error('That username is already taken. Please choose another one.');
+          }
         }
+
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await updateProfile(cred.user, { displayName: cleanName });
+
+        if (uname) {
+          try {
+            await setDoc(doc(db, 'usernames', uname), {
+              uid: cred.user.uid,
+              email: cleanEmail,
+              createdAt: serverTimestamp(),
+            });
+          } catch {
+            // Non-blocking: user can still sign in with Gmail
+          }
+        }
+
+        try {
+          await sendEmailVerification(cred.user, getActionCodeSettings());
+        } catch (verifyErr) {
+          if (shouldFallbackActionSettings(verifyErr)) {
+            try {
+              await sendEmailVerification(cred.user);
+            } catch {
+              // Non-blocking: user can resend from verification banner
+            }
+          }
+        }
+
         setAuthModalOpen(false);
-        showToast('Account created! Check your email to verify your address.');
+        showToast('Account created! Check your Gmail to verify your account.');
       } catch (err) {
+        if (err instanceof Error && !('code' in (err as object))) {
+          throw err;
+        }
         throw new Error(mapAuthError(err));
       } finally {
         setSigningIn(false);
@@ -366,21 +445,50 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  const sendPasswordReset = useCallback(async (email: string) => {
+  const sendPasswordReset = useCallback(async (emailOrUsername: string): Promise<string> => {
     setSigningIn(true);
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      const targetEmail = await resolveEmailFromIdentifier(emailOrUsername);
+      try {
+        await sendPasswordResetEmail(auth, targetEmail, getActionCodeSettings());
+      } catch (resetErr) {
+        if (shouldFallbackActionSettings(resetErr)) {
+          await sendPasswordResetEmail(auth, targetEmail);
+        } else {
+          throw resetErr;
+        }
+      }
+      return targetEmail;
     } catch (err) {
+      if (err instanceof Error && !('code' in (err as object))) {
+        throw err;
+      }
       throw new Error(mapAuthError(err));
     } finally {
       setSigningIn(false);
     }
   }, []);
 
+  const shouldFallbackActionSettings = (err: unknown): boolean => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    return code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri';
+  };
+
   const resendVerificationEmail = useCallback(async () => {
     if (!auth.currentUser) return;
     try {
-      await sendEmailVerification(auth.currentUser);
+      try {
+        await sendEmailVerification(auth.currentUser, getActionCodeSettings());
+      } catch (verifyErr) {
+        if (shouldFallbackActionSettings(verifyErr)) {
+          await sendEmailVerification(auth.currentUser);
+        } else {
+          throw verifyErr;
+        }
+      }
       showToast('Verification email sent. Please check your inbox and spam folder.');
     } catch (err) {
       throw new Error(mapAuthError(err));
@@ -477,7 +585,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         authModalMode,
         openAuthModal,
         closeAuthModal,
-        signInWithEmail,
+        signInWithIdentifier,
         signUpWithEmail,
         sendPasswordReset,
         resendVerificationEmail,

@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Eye, EyeOff, MailCheck, RefreshCw, X } from 'lucide-react';
 import { AuthMode, useApp } from '../../context/AppContext';
 
@@ -9,26 +10,40 @@ interface EmailAuthPanelProps {
   onSuccess?: () => void;
 }
 
+function generateStrongPassword(length = 14): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+  const bytes = new Uint32Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
 export function EmailAuthPanel({
   initialMode = 'signin',
   title,
   subtitle,
   onSuccess,
 }: EmailAuthPanelProps) {
-  const { signInWithEmail, signUpWithEmail, sendPasswordReset, signingIn } = useApp();
+  const { signInWithIdentifier, signUpWithEmail, sendPasswordReset, signingIn } = useApp();
 
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null);
 
   function switchMode(next: AuthMode) {
     setMode(next);
     setError(null);
     setNotice(null);
+    if (next !== 'reset') setResetSentTo(null);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -38,18 +53,21 @@ export function EmailAuthPanel({
 
     try {
       if (mode === 'signin') {
-        await signInWithEmail(email, password);
+        await signInWithIdentifier(identifier, password);
         onSuccess?.();
       } else if (mode === 'signup') {
         if (password.length < 6) {
           setError('Password must be at least 6 characters long.');
           return;
         }
-        await signUpWithEmail(displayName, email, password);
+        await signUpWithEmail(displayName, username, identifier, password);
         onSuccess?.();
       } else {
-        await sendPasswordReset(email);
-        setNotice('Password reset link sent! Check your email inbox and spam folder.');
+        const targetEmail = await sendPasswordReset(identifier);
+        setResetSentTo(targetEmail);
+        setNotice(
+          `Password reset link sent to ${targetEmail}. Open your newest Gmail message (check Spam/Junk too), or copy the link and paste it below.`
+        );
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to complete request.');
@@ -67,10 +85,10 @@ export function EmailAuthPanel({
   const description =
     subtitle ||
     (mode === 'signin'
-      ? 'Enter your email address (such as Gmail) and password to access your account.'
+      ? 'Sign in with your Gmail address or username and password.'
       : mode === 'signup'
-      ? 'Register with your email and a password. We will send a verification link to your inbox.'
-      : 'Enter your account email and we will send you a link to reset your password.');
+      ? 'Create your account with your Gmail, optional username, and password.'
+      : 'Enter your Gmail or username and we will send a password reset link to your inbox.');
 
   return (
     <div className="w-full text-left">
@@ -126,35 +144,51 @@ export function EmailAuthPanel({
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {mode === 'signup' && (
-          <div>
-            <label className="block text-xs font-semibold text-[#14191F] mb-1.5">
-              Full Name
-            </label>
-            <input
-              type="text"
-              required
-              autoComplete="name"
-              maxLength={120}
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Juan Dela Cruz"
-              className="w-full px-3.5 py-2.5 border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#0E5A7A]"
-            />
-          </div>
+          <>
+            <div>
+              <label className="block text-xs font-semibold text-[#14191F] mb-1.5">
+                Full Name
+              </label>
+              <input
+                type="text"
+                required
+                autoComplete="name"
+                maxLength={120}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Juan Dela Cruz"
+                className="w-full px-3.5 py-2.5 border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#0E5A7A]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#14191F] mb-1.5">
+                Username <span className="text-[#7A848E] font-normal">(optional, 3–30 chars)</span>
+              </label>
+              <input
+                type="text"
+                autoComplete="username"
+                maxLength={30}
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="juancruz_sabai"
+                className="w-full px-3.5 py-2.5 border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#0E5A7A]"
+              />
+            </div>
+          </>
         )}
 
         <div>
           <label className="block text-xs font-semibold text-[#14191F] mb-1.5">
-            Email Address
+            {mode === 'signup' ? 'Gmail / Email Address' : 'Gmail or Username'}
           </label>
           <input
-            type="email"
+            type={mode === 'signup' ? 'email' : 'text'}
             required
-            autoComplete="email"
+            autoComplete={mode === 'signup' ? 'email' : 'username'}
             maxLength={160}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@gmail.com"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder={mode === 'signup' ? 'you@gmail.com' : 'you@gmail.com or username'}
             className="w-full px-3.5 py-2.5 border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#0E5A7A]"
           />
         </div>
@@ -163,13 +197,24 @@ export function EmailAuthPanel({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-semibold text-[#14191F]">Password</label>
-              {mode === 'signin' && (
+              {mode === 'signin' ? (
                 <button
                   type="button"
                   onClick={() => switchMode('reset')}
                   className="text-[11px] font-semibold text-[#0E5A7A] hover:underline"
                 >
                   Forgot password?
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPassword(generateStrongPassword());
+                    setShowPassword(true);
+                  }}
+                  className="text-[11px] font-semibold text-[#0E5A7A] hover:underline"
+                >
+                  Generate password
                 </button>
               )}
             </div>
@@ -211,18 +256,33 @@ export function EmailAuthPanel({
             ? 'Sign In'
             : mode === 'signup'
             ? 'Create Account'
+            : resetSentTo
+            ? 'Resend Reset Link'
             : 'Send Reset Link'}
         </button>
       </form>
 
       {mode === 'reset' && (
-        <button
-          type="button"
-          onClick={() => switchMode('signin')}
-          className="mt-4 w-full text-center text-xs font-semibold text-[#0E5A7A] hover:underline"
-        >
-          Back to Sign In
-        </button>
+        <div className="mt-4 space-y-2 text-center">
+          <p className="text-[11px] text-[#55616D] leading-relaxed">
+            Link won&apos;t open in Gmail? Copy the link address from the newest email and{' '}
+            <Link
+              to="/auth-action"
+              onClick={onSuccess}
+              className="font-semibold text-[#0E5A7A] hover:underline"
+            >
+              paste it here
+            </Link>
+            .
+          </p>
+          <button
+            type="button"
+            onClick={() => switchMode('signin')}
+            className="w-full text-center text-xs font-semibold text-[#0E5A7A] hover:underline"
+          >
+            Back to Sign In
+          </button>
+        </div>
       )}
     </div>
   );
@@ -264,16 +324,15 @@ export function VerificationBanner() {
       <div className="flex items-start gap-3">
         <MailCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" aria-hidden="true" />
         <div>
-          <p className="font-semibold">Verify your email address</p>
+          <p className="font-semibold">Verify your Gmail address</p>
           <p className="text-xs text-amber-900 mt-1 leading-relaxed">
-            We sent a verification link to <strong>{user.email}</strong>. Click the link in your
-            inbox (or spam folder), then refresh below to unlock Messenger, inquiries, and account
-            features.
+            Click the verification link sent to <strong>{user.email}</strong> (check Spam/Junk too)
+            to unlock full account, Messenger, and admin access.
           </p>
         </div>
       </div>
       {error && <p className="text-xs text-red-800">{error}</p>}
-      <div className="flex flex-wrap gap-2.5">
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           disabled={busy}
@@ -291,6 +350,12 @@ export function VerificationBanner() {
         >
           Resend Verification Email
         </button>
+        <Link
+          to="/auth-action"
+          className="text-xs font-semibold text-amber-950 underline hover:text-[#0E5A7A]"
+        >
+          Link won&apos;t open? Paste it here
+        </Link>
       </div>
     </div>
   );

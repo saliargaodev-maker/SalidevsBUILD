@@ -594,7 +594,7 @@ export function MessengerPage() {
               <MessageCircle className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" aria-hidden="true" />
               <EmailAuthPanel
                 title="Sign In to Start Chatting"
-                subtitle="Sign in or create an account with your email (such as Gmail) and password to open your private SABAI Messenger thread."
+                subtitle="Sign in or create an account with your Gmail or username and password to open your private SABAI Messenger thread."
               />
             </div>
           ) : !emailVerified ? (

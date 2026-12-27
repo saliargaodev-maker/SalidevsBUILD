@@ -38,7 +38,8 @@ service cloud.firestore {
         request.auth.token.email is string &&
         (
           request.auth.token.email.lower() == 'saliargaodev@gmail.com' ||
-          request.auth.token.email.lower() == 'callekennethkenneth@gmail.com'
+          request.auth.token.email.lower() == 'callekennethkenneth@gmail.com' ||
+          request.auth.token.email.lower() == 'saliargaoboardridingass@gmail.com'
         );
     }
 
@@ -491,6 +492,26 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(messageId) && isAdmin();
       }
+    }
+
+    function isValidUsername(u) {
+      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-z0-9_.]+$');
+    }
+
+    match /usernames/{username} {
+      allow get: if isValidUsername(username);
+      allow list: if false;
+      allow create: if isValidUsername(username)
+        && isSignedIn()
+        && incoming().keys().hasAll(['uid', 'email', 'createdAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'createdAt'])
+        && incoming().uid == request.auth.uid
+        && isValidString(incoming().email, 3, 160)
+        && request.auth.token.email is string
+        && incoming().email.lower() == request.auth.token.email.lower()
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidUsername(username) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
     }
   }
 }

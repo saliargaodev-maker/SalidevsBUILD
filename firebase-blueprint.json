@@ -269,11 +269,23 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["conversationId", "senderId", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "UsernameLookup": {
+      "title": "UsernameLookup",
+      "description": "Exact-match lookup mapping a unique lowercase username to a user's sign-in email (listing disabled).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Private customer profile documents." },
     "/admins/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Authorized admin role registry." },
+    "/usernames/{username}": { "schema": { "$ref": "#/entities/UsernameLookup" }, "description": "Exact-match username lookup for sign-in." },
     "/activities/{activityId}": { "schema": { "$ref": "#/entities/Activity" }, "description": "Boardriding sports and adventures." },
     "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Shop catalog items." },
     "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/Booking" }, "description": "Adventure reservations." },

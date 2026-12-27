@@ -19,6 +19,7 @@ import { GalleryPage } from './pages/GalleryPage';
 import { MessengerPage } from './pages/MessengerPage';
 import { ContactPage } from './pages/ContactPage';
 import { AccountPage } from './pages/AccountPage';
+import { AuthActionPage } from './pages/AuthActionPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
 function ScrollToTop() {
@@ -87,6 +88,7 @@ function AppShell() {
           <Route path="/locations" element={<MessengerPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/account" element={<AccountPage />} />
+          <Route path="/auth-action" element={<AuthActionPage />} />
           <Route path="/admin" element={<AdminDashboardPage />} />
           <Route path="*" element={<HomePage />} />
         </Routes>

@@ -243,7 +243,7 @@ export function ContactPage() {
                     ? submitting
                       ? 'Sending...'
                       : 'Submit Inquiry'
-                    : 'Sign in with Email to Send'}
+                    : 'Sign in to Send'}
                 </button>
               </form>
             )}

@@ -4,7 +4,7 @@
 1. Customers can only read, list, and create their own bookings, orders, event registrations, and inquiries (`userId == request.auth.uid`).
 2. Bookings MUST always be created with `status == "Pending"`; customers may only request transition to `"Cancelled"` while not yet `"Completed"`. Only verified admins can transition bookings to `"Confirmed"`, `"Paid"`, or `"Completed"`.
 3. Shop orders MUST always be created with `paymentStatus` in `["Awaiting Verification", "Unpaid"]` and `orderStatus == "Pending"`. Customers cannot self-mark orders as `"Verified"`, `"Paid"`, `"Shipped"`, or `"Delivered"`.
-4. Only verified administrators (`email` in `["saliargaodev@gmail.com", "callekennethkenneth@gmail.com"]` with `email_verified == true`) may create/update/delete catalog records (`activities`, `products`, `events`, `locations`, `gallery`, `siteSettings`) or access admin collections.
+4. Only verified administrators (`email` in `["saliargaodev@gmail.com", "callekennethkenneth@gmail.com", "saliargaoboardridingass@gmail.com"]` with `email_verified == true`) may create/update/delete catalog records (`activities`, `products`, `events`, `locations`, `gallery`, `siteSettings`) or access admin collections.
 5. User profile creation forces `role == "customer"` unless verified admin, and blocks non-admin users from modifying `role`.
 6. Every document ID passes `isValidId()`, every string enforces `.size()` limits, and all timestamps match `request.time`.
 
