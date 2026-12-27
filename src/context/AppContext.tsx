@@ -1,8 +1,12 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
-  signInWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
   signOut,
+  updateProfile,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -16,7 +20,7 @@ import {
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, googleProvider, isAdminEmail } from '../lib/firebase';
+import { auth, db, isAdminEmail } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
 import {
   Activity,
@@ -39,13 +43,24 @@ import {
 
 const CART_KEY = 'sabai_cart_v1';
 
+export type AuthMode = 'signin' | 'signup' | 'reset';
+
 interface AppContextValue {
   user: FirebaseUser | null;
   profile: UserProfile | null;
   authReady: boolean;
+  emailVerified: boolean;
   isAdmin: boolean;
   signingIn: boolean;
-  signInGoogle: () => Promise<void>;
+  authModalOpen: boolean;
+  authModalMode: AuthMode;
+  openAuthModal: (mode?: AuthMode) => void;
+  closeAuthModal: () => void;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signUpWithEmail: (displayName: string, email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  reloadCurrentUser: () => Promise<boolean>;
   logOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 
@@ -79,8 +94,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
 
   const [activities, setActivities] = useState<Activity[]>(SEED_ACTIVITIES);
   const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
@@ -167,6 +185,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       setUser(fbUser);
+      setEmailVerified(Boolean(fbUser?.emailVerified));
       setProfile((prev) => (prev && prev.uid === fbUser?.uid ? prev : null));
       if (fbUser) {
         setIsAdmin(Boolean(fbUser.emailVerified && isAdminEmail(fbUser.email)));
@@ -274,20 +293,116 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isAdmin, refreshCatalog, showToast]);
 
-  const signInGoogle = useCallback(async () => {
+  const openAuthModal = useCallback((mode: AuthMode = 'signin') => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalOpen(false);
+  }, []);
+
+  const mapAuthError = (err: unknown): string => {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    switch (code) {
+      case 'auth/invalid-credential':
+      case 'auth/wrong-password':
+      case 'auth/user-not-found':
+        return 'Incorrect email or password. Please check your details and try again.';
+      case 'auth/email-already-in-use':
+        return 'An account with this email already exists. Try signing in instead.';
+      case 'auth/weak-password':
+        return 'Password must be at least 6 characters long.';
+      case 'auth/invalid-email':
+        return 'Please enter a valid email address.';
+      case 'auth/too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'auth/operation-not-allowed':
+        return 'Email/Password sign-in is not enabled yet. Enable it in Firebase Console under Authentication > Sign-in method.';
+      default:
+        return 'Could not complete authentication. Please check your connection and try again.';
+    }
+  };
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      setSigningIn(true);
+      try {
+        await signInWithEmailAndPassword(auth, email.trim(), password);
+        setAuthModalOpen(false);
+        showToast('Signed in successfully.');
+      } catch (err) {
+        throw new Error(mapAuthError(err));
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [showToast]
+  );
+
+  const signUpWithEmail = useCallback(
+    async (displayName: string, email: string, password: string) => {
+      setSigningIn(true);
+      try {
+        const cleanName = displayName.trim().slice(0, 120) || 'SABAI Member';
+        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+        await updateProfile(cred.user, { displayName: cleanName });
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {
+          // Non-blocking: user can resend from the verification banner
+        }
+        setAuthModalOpen(false);
+        showToast('Account created! Check your email to verify your address.');
+      } catch (err) {
+        throw new Error(mapAuthError(err));
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [showToast]
+  );
+
+  const sendPasswordReset = useCallback(async (email: string) => {
     setSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-      showToast('Signed in successfully.');
+      await sendPasswordResetEmail(auth, email.trim());
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to sign in right now.';
-      if (!message.includes('popup-closed-by-user')) {
-        showToast('Sign-in was interrupted. Please try again.');
-      }
+      throw new Error(mapAuthError(err));
     } finally {
       setSigningIn(false);
     }
+  }, []);
+
+  const resendVerificationEmail = useCallback(async () => {
+    if (!auth.currentUser) return;
+    try {
+      await sendEmailVerification(auth.currentUser);
+      showToast('Verification email sent. Please check your inbox and spam folder.');
+    } catch (err) {
+      throw new Error(mapAuthError(err));
+    }
   }, [showToast]);
+
+  const reloadCurrentUser = useCallback(async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    const refreshed = auth.currentUser;
+    const verified = Boolean(refreshed.emailVerified);
+    setUser(refreshed);
+    setEmailVerified(verified);
+    if (verified) {
+      await loadUserProfile(refreshed);
+      showToast('Email verified! You now have full access.');
+    } else {
+      showToast('Your email is not verified yet. Please click the link in your inbox.');
+    }
+    return verified;
+  }, [loadUserProfile, showToast]);
 
   const logOut = useCallback(async () => {
     await signOut(auth);
@@ -355,9 +470,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         authReady,
+        emailVerified,
         isAdmin,
         signingIn,
-        signInGoogle,
+        authModalOpen,
+        authModalMode,
+        openAuthModal,
+        closeAuthModal,
+        signInWithEmail,
+        signUpWithEmail,
+        sendPasswordReset,
+        resendVerificationEmail,
+        reloadCurrentUser,
         logOut,
         refreshProfile,
         activities,

@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { CartDrawer } from './components/shop/CartDrawer';
+import { AuthModal } from './components/auth/EmailAuthPanel';
 import { HomePage } from './pages/HomePage';
 import { AboutPage } from './pages/AboutPage';
 import { AdventuresPage } from './pages/AdventuresPage';
@@ -92,6 +93,7 @@ function AppShell() {
       </main>
       <Footer />
       <CartDrawer />
+      <AuthModal />
       <ToastBar />
     </div>
   );

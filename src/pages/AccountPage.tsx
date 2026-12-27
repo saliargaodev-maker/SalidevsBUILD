@@ -11,6 +11,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { LogOut, Shield, User as UserIcon } from 'lucide-react';
+import { EmailAuthPanel, VerificationBanner } from '../components/auth/EmailAuthPanel';
 import { useApp } from '../context/AppContext';
 import { db } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
@@ -20,10 +21,10 @@ import { Booking, EventRegistration, Order } from '../types/domain';
 export function AccountPage() {
   usePageMeta(
     'My Account',
-    'Sign in with Google to manage your SABAI profile, adventure reservations, shop orders, and event registrations.'
+    'Sign in with your email and password to manage your SABAI profile, reservations, orders, and event registrations.'
   );
 
-  const { user, profile, authReady, isAdmin, signInGoogle, signingIn, logOut, refreshProfile, showToast } =
+  const { user, profile, authReady, emailVerified, isAdmin, logOut, refreshProfile, showToast } =
     useApp();
 
   const [tab, setTab] = useState<'bookings' | 'orders' | 'events' | 'profile'>('bookings');
@@ -49,7 +50,7 @@ export function AccountPage() {
   }, [profile]);
 
   useEffect(() => {
-    if (!authReady || !user || !user.emailVerified) return;
+    if (!authReady || !user || !emailVerified) return;
     const uid = user.uid;
     let active = true;
 
@@ -77,7 +78,7 @@ export function AccountPage() {
     return () => {
       active = false;
     };
-  }, [authReady, user]);
+  }, [authReady, user, emailVerified]);
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -145,23 +146,13 @@ export function AccountPage() {
   if (!user) {
     return (
       <div className="pt-16">
-        <section className="py-24 bg-[#F5F2EC] min-h-[75vh] flex items-center">
-          <div className="max-w-md mx-auto w-full bg-white border border-[#DDD5C7] p-8 sm:p-10 text-center">
-            <UserIcon className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" />
-            <h1 className="font-display text-2xl font-bold text-[#0A0D10]">My Account</h1>
-            <p className="mt-2 text-sm text-[#55616D] leading-relaxed mb-7">
-              Sign in securely with Google to view your adventure bookings, track online shop
-              orders, manage event registrations, and update your profile. We never ask for your
-              Gmail password.
-            </p>
-            <button
-              type="button"
-              disabled={signingIn}
-              onClick={() => void signInGoogle()}
-              className="w-full py-3.5 bg-[#0A0D10] hover:bg-[#0E5A7A] text-white text-sm font-semibold transition-colors disabled:opacity-50"
-            >
-              {signingIn ? 'Signing in...' : 'Continue with Google'}
-            </button>
+        <section className="py-20 bg-[#F5F2EC] min-h-[75vh] flex items-center px-5">
+          <div className="max-w-md mx-auto w-full bg-white border border-[#DDD5C7] p-8 sm:p-10">
+            <UserIcon className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" aria-hidden="true" />
+            <EmailAuthPanel
+              title="My Account"
+              subtitle="Sign in or create an account with your email (such as Gmail) and password to manage your profile and inquiries."
+            />
           </div>
         </section>
       </div>
@@ -215,8 +206,9 @@ export function AccountPage() {
       </section>
 
       <section className="py-12 bg-white min-h-[60vh]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <div className="flex flex-wrap gap-2 border-b border-[#E9E3D7] pb-4 mb-8">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-6">
+          {!emailVerified && <VerificationBanner />}
+          <div className="flex flex-wrap gap-2 border-b border-[#E9E3D7] pb-4 mb-2">
             {[
               { id: 'bookings', label: `Bookings (${bookings.length})` },
               { id: 'orders', label: `Orders (${orders.length})` },

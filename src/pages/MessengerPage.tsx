@@ -25,6 +25,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
+import { EmailAuthPanel, VerificationBanner } from '../components/auth/EmailAuthPanel';
 import { useApp } from '../context/AppContext';
 import { auth, db, isAdminEmail } from '../lib/firebase';
 import { OperationType } from '../lib/firestoreErrors';
@@ -85,7 +86,7 @@ export function MessengerPage() {
     'Chat directly with Sali Argao Boardriding and Adventures Inc. (SABAI) with instant AI assessment and official admin replies.'
   );
 
-  const { user, profile, authReady, isAdmin, settings, signInGoogle, signingIn, showToast } =
+  const { user, profile, authReady, emailVerified, isAdmin, settings, showToast } =
     useApp();
 
   // Admin inbox state
@@ -104,7 +105,7 @@ export function MessengerPage() {
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
 
-  const currentUid = user?.emailVerified ? user.uid : null;
+  const currentUid = user && emailVerified ? user.uid : null;
   const authMatchesUser = Boolean(currentUid && auth.currentUser?.uid === currentUid);
   const targetConversationId = isAdmin ? selectedConvId : authMatchesUser ? currentUid : null;
 
@@ -304,7 +305,7 @@ export function MessengerPage() {
     try {
       const existingSnap = await getDoc(convRef);
       if (auth.currentUser?.uid !== expectedUid) {
-        showToast('Your Google account changed. Message was cancelled.');
+        showToast('Your signed-in account changed. Message was cancelled.');
         return;
       }
 
@@ -335,7 +336,7 @@ export function MessengerPage() {
       }
 
       if (auth.currentUser?.uid !== expectedUid) {
-        showToast('Your Google account changed. Please refresh the page.');
+        showToast('Your signed-in account changed. Please refresh the page.');
         return;
       }
 
@@ -411,8 +412,8 @@ export function MessengerPage() {
       });
     } catch (error) {
       if (auth.currentUser?.uid !== expectedUid) {
-        showToast('Your Google account changed in another tab. Please refresh the page.');
-        setChatError('Your Google account changed in another tab. Please refresh to continue.');
+        showToast('Your signed-in account changed in another tab. Please refresh the page.');
+        setChatError('Your signed-in account changed in another tab. Please refresh to continue.');
         return;
       }
       logFirestoreContext(error, OperationType.WRITE, `conversations/${expectedUid}`);
@@ -475,7 +476,7 @@ export function MessengerPage() {
       showToast('Official admin reply sent.');
     } catch (error) {
       if (auth.currentUser?.uid !== expectedAdminUid) {
-        setChatError('Your Google account changed in another tab. Please refresh to continue.');
+        setChatError('Your signed-in account changed in another tab. Please refresh to continue.');
         return;
       }
       logFirestoreContext(error, OperationType.WRITE, `conversations/${convId}`);
@@ -589,24 +590,16 @@ export function MessengerPage() {
               Loading Messenger...
             </div>
           ) : !user ? (
-            <div className="max-w-xl mx-auto bg-white border border-[#DDD5C7] p-10 text-center">
+            <div className="max-w-md mx-auto bg-white border border-[#DDD5C7] p-8 sm:p-10">
               <MessageCircle className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" aria-hidden="true" />
-              <h2 className="font-display text-2xl font-bold text-[#0A0D10]">
-                Sign In to Start Chatting
-              </h2>
-              <p className="text-sm text-[#55616D] mt-2 mb-6 leading-relaxed">
-                Sign in with Google to open your private SABAI Messenger thread. Our AI assistant
-                assesses your message instantly, and only verified SABAI admins can send official
-                replies.
-              </p>
-              <button
-                type="button"
-                disabled={signingIn}
-                onClick={() => void signInGoogle()}
-                className="w-full sm:w-auto px-8 py-3 bg-[#0A0D10] hover:bg-[#0E5A7A] text-white text-sm font-semibold transition-colors disabled:opacity-60"
-              >
-                {signingIn ? 'Signing in...' : 'Sign in with Google'}
-              </button>
+              <EmailAuthPanel
+                title="Sign In to Start Chatting"
+                subtitle="Sign in or create an account with your email (such as Gmail) and password to open your private SABAI Messenger thread."
+              />
+            </div>
+          ) : !emailVerified ? (
+            <div className="max-w-2xl mx-auto">
+              <VerificationBanner />
             </div>
           ) : isAdmin ? (
             /* ADMIN MESSENGER INBOX */

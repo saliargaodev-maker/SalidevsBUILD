@@ -1,6 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { CheckCircle2, ExternalLink, Facebook, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { VerificationBanner } from '../components/auth/EmailAuthPanel';
 import { useApp } from '../context/AppContext';
 import { db } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
@@ -12,7 +13,7 @@ export function ContactPage() {
     'Get in touch with Sali Argao Boardriding and Adventures Inc. for lessons, group bookings, board shaping, and partnerships in Argao, Cebu.'
   );
 
-  const { settings, user, profile, signInGoogle, showToast } = useApp();
+  const { settings, user, profile, emailVerified, openAuthModal, showToast } = useApp();
 
   const [name, setName] = useState(profile?.displayName || user?.displayName || '');
   const [email, setEmail] = useState(profile?.email || user?.email || '');
@@ -28,7 +29,11 @@ export function ContactPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!user) {
-      await signInGoogle();
+      openAuthModal('signin');
+      return;
+    }
+    if (!emailVerified) {
+      showToast('Please verify your email address before sending an inquiry.');
       return;
     }
     setSubmitting(true);
@@ -154,6 +159,7 @@ export function ContactPage() {
                 <h2 className="font-display text-2xl font-bold text-[#0A0D10]">
                   Send an Inquiry
                 </h2>
+                {user && !emailVerified && <VerificationBanner />}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold mb-1.5">Full Name</label>
@@ -230,14 +236,14 @@ export function ContactPage() {
                 </div>
                 <button
                   type="submit"
-                  disabled={submitting}
+                  disabled={submitting || Boolean(user && !emailVerified)}
                   className="px-7 py-3 bg-[#0E5A7A] hover:bg-[#09435C] text-white text-sm font-semibold transition-colors disabled:opacity-50"
                 >
                   {user
                     ? submitting
                       ? 'Sending...'
                       : 'Submit Inquiry'
-                    : 'Sign in with Google to Send'}
+                    : 'Sign in with Email to Send'}
                 </button>
               </form>
             )}
