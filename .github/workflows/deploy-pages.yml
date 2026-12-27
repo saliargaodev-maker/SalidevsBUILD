@@ -30,6 +30,8 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Build
+        env:
+          VITE_BASE_PATH: /SalidevsBUILD/
         run: npm run build
 
       - name: Create SPA fallback

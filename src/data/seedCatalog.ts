@@ -7,13 +7,15 @@ import {
   SiteSettings,
 } from '../types/domain';
 
+const BASE_URL = import.meta.env.BASE_URL;
+
 export const IMAGES = {
-  heroSkim: '/src/assets/images/hero_argao_skimboarding_1798381132464.jpg',
-  downhill: '/src/assets/images/sport_downhill_longboard_1798381128709.jpg',
-  surfskate: '/src/assets/images/sport_surfskate_clinic_1798381132708.jpg',
-  river: '/src/assets/images/adventure_argao_coast_river_1798381132482.jpg',
-  productSkim: '/src/assets/images/product_skimboard_studio_1798381130535.jpg',
-  productLongboard: '/src/assets/images/product_longboard_surfskate_1798381131030.jpg',
+  heroSkim: `${BASE_URL}src/assets/images/hero_argao_skimboarding_1798381132464.jpg`,
+  downhill: `${BASE_URL}src/assets/images/sport_downhill_longboard_1798381128709.jpg`,
+  surfskate: `${BASE_URL}src/assets/images/sport_surfskate_clinic_1798381132708.jpg`,
+  river: `${BASE_URL}src/assets/images/adventure_argao_coast_river_1798381132482.jpg`,
+  productSkim: `${BASE_URL}src/assets/images/product_skimboard_studio_1798381130535.jpg`,
+  productLongboard: `${BASE_URL}src/assets/images/product_longboard_surfskate_1798381131030.jpg`,
 };
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
