@@ -13,7 +13,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Database, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import { Database, MessageCircle, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { db, isAdminEmail } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
@@ -102,9 +102,9 @@ export function AdminDashboardPage() {
   });
   const [locForm, setLocForm] = useState({
     name: '',
-    category: 'Skimboarding' as LocationCategory,
-    lat: 9.8825,
-    lng: 123.6056,
+    category: 'Tourism' as LocationCategory,
+    lat: 9.8808,
+    lng: 123.6078,
     description: '',
     safetyWarning: '',
   });
@@ -375,6 +375,13 @@ export function AdminDashboardPage() {
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/messenger"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white text-[#0A0D10] hover:bg-[#F5F2EC] text-xs font-semibold whitespace-nowrap"
+            >
+              <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Messenger Inbox</span>
+            </Link>
             <button
               type="button"
               onClick={() => void loadAdminRecords()}
@@ -897,12 +904,12 @@ export function AdminDashboardPage() {
                 className="lg:col-span-5 bg-white border border-[#DDD5C7] p-6 space-y-4 self-start"
               >
                 <h2 className="font-display text-lg font-bold flex items-center gap-2">
-                  <Plus className="w-4 h-4" /> Add Verified Location
+                  <Plus className="w-4 h-4" /> Add Historical Site
                 </h2>
                 <input
                   type="text"
                   required
-                  placeholder="Location Name"
+                  placeholder="Historical Landmark Name"
                   value={locForm.name}
                   onChange={(e) => setLocForm({ ...locForm, name: e.target.value })}
                   className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
@@ -928,14 +935,14 @@ export function AdminDashboardPage() {
                 <textarea
                   rows={2}
                   required
-                  placeholder="Description"
+                  placeholder="Historical Description"
                   value={locForm.description}
                   onChange={(e) => setLocForm({ ...locForm, description: e.target.value })}
                   className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
                 />
                 <input
                   type="text"
-                  placeholder="Safety Warning"
+                  placeholder="Visitor Note (optional)"
                   value={locForm.safetyWarning}
                   onChange={(e) => setLocForm({ ...locForm, safetyWarning: e.target.value })}
                   className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
@@ -944,7 +951,7 @@ export function AdminDashboardPage() {
                   type="submit"
                   className="w-full py-2.5 bg-[#0A0D10] text-white text-xs font-semibold hover:bg-[#0E5A7A]"
                 >
-                  Add Map Pin
+                  Add Historical Site
                 </button>
               </form>
               <div className="lg:col-span-7 space-y-3">

@@ -232,6 +232,43 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["businessName", "contactEmail", "contactPhone", "officeAddress", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private customer support messenger thread assessed by AI and replied to exclusively by admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "lastMessage": { "type": "string", "maxLength": 1000 },
+        "lastSenderRole": { "type": "string", "enum": ["customer", "admin", "ai"] },
+        "status": { "type": "string", "enum": ["Open", "Replied", "Resolved"] },
+        "unreadByAdmin": { "type": "boolean" },
+        "unreadByCustomer": { "type": "boolean" },
+        "aiCategory": { "type": "string", "maxLength": 60 },
+        "aiPriority": { "type": "string", "enum": ["Low", "Normal", "High"] },
+        "aiSentiment": { "type": "string", "maxLength": 40 },
+        "aiSummary": { "type": "string", "maxLength": 400 },
+        "aiSuggestedReply": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customerName", "customerEmail", "lastMessage", "lastSenderRole", "status", "unreadByAdmin", "unreadByCustomer", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a private customer conversation thread.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "senderRole": { "type": "string", "enum": ["customer", "admin", "ai"] },
+        "text": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderId", "senderName", "senderRole", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -247,6 +284,8 @@
     "/gallery/{mediaId}": { "schema": { "$ref": "#/entities/GalleryMedia" }, "description": "Gallery media items." },
     "/inquiries/{inquiryId}": { "schema": { "$ref": "#/entities/Inquiry" }, "description": "Contact and adventure inquiries." },
     "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Product reviews." },
-    "/siteSettings/{settingId}": { "schema": { "$ref": "#/entities/SiteSettings" }, "description": "Site-wide editable settings." }
+    "/siteSettings/{settingId}": { "schema": { "$ref": "#/entities/SiteSettings" }, "description": "Site-wide editable settings." },
+    "/conversations/{userId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Customer messenger conversation threads." },
+    "/conversations/{userId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Messages inside each conversation thread." }
   }
 }

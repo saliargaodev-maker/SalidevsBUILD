@@ -377,10 +377,10 @@ export function HomePage() {
                 Contact Us
               </Link>
               <Link
-                to="/locations"
+                to="/messenger"
                 className="px-5 py-2.5 border border-[#DDD5C7] bg-white text-[#14191F] text-xs font-semibold hover:border-[#0A0D10] transition-colors"
               >
-                View Map
+                Open Messenger
               </Link>
             </div>
           </div>

@@ -27,7 +27,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
     'To establish Argao, Cebu as a premier boardriding and sustainable adventure destination in the Philippines, recognized for athletic excellence, coastal stewardship, and homegrown craftsmanship.',
   contactPhone: '0927 086 5878',
   contactEmail: 'saliargaoboardridingass@gmail.com',
-  officeAddress: 'Poblacion Coastal Boulevard, Argao, Cebu 6021, Philippines',
+  officeAddress: 'Lawis Point, Argao, Cebu 6021, Philippines',
   facebookUrl: 'https://www.facebook.com/ACBFSABAI',
   messengerUrl: 'https://m.me/ACBFSABAI',
   gcashDetails: 'Update in Admin Settings (GCash account name & number)',
@@ -371,58 +371,65 @@ export const SEED_EVENTS: EventItem[] = [
 
 export const SEED_LOCATIONS: LocationPin[] = [
   {
-    id: 'loc-hq',
-    name: 'SABAI Basecamp & Board Shop',
-    category: 'Meeting Point',
-    description:
-      'Primary check-in point for lessons, gear pickups, board shaping inquiries, and adventure dispatches in Poblacion, Argao.',
-    lat: 9.8825,
-    lng: 123.6056,
-    safetyWarning: 'Confirm your reservation window online before arriving for private coaching.',
-    verified: true,
-  },
-  {
-    id: 'loc-mahayahay',
-    name: 'Mahayahay Skimboarding Sandbar',
-    category: 'Skimboarding',
-    description:
-      'Wide natural sandbar offering consistent shallow shorebreak glides ideal for beginner drops and intermediate wrap sessions.',
-    lat: 9.8659,
-    lng: 123.6001,
-    safetyWarning: 'Best conditions occur 2 hours around mid-to-high tide. Avoid peak rocky edges at extreme low tide.',
-    verified: true,
-  },
-  {
-    id: 'loc-baywalk',
-    name: 'Argao Baywalk Surfskate Lane',
-    category: 'Surfskating',
-    description:
-      'Smooth coastal concrete promenade welcoming afternoon surfskate clinics, beginner balance sessions, and sunset community flow jams.',
-    lat: 9.8837,
-    lng: 123.6085,
-    safetyWarning: 'Yield courteously to pedestrians and joggers during early evening peak hours.',
-    verified: true,
-  },
-  {
-    id: 'loc-highland',
-    name: 'Argao Highland Downhill Run (Verified)',
-    category: 'Longboarding',
-    description:
-      'Paved upland mountain corridor with sweeping hairpins and panoramic ocean views used strictly for spotter-led downhill sessions.',
-    lat: 9.8981,
-    lng: 123.5624,
-    safetyWarning: 'Open road caution: helmet, slide gloves, and spotters required at all times. Never ride blind corners alone.',
-    verified: true,
-  },
-  {
-    id: 'loc-bugnas',
-    name: 'Bugnas River & Falls Trailhead',
+    id: 'hist-argao-church',
+    name: 'Archdiocesan Shrine of San Miguel Arcangel (Argao Church)',
     category: 'Tourism',
     description:
-      'Verified eco-tourism jump-off for guided river trekking, freshwater limestone pools, and lush canyon exploration.',
-    lat: 9.9142,
-    lng: 123.5418,
-    safetyWarning: 'Local guide required during rainy season. Slippery limestone rocks — wear grip footwear.',
+      'An 18th-century Baroque coral-stone church completed around 1783, declared a National Cultural Treasure. Known for its fortress-like walls, carved retablos, and intricate ceiling murals.',
+    lat: 9.88199,
+    lng: 123.60779,
+    safetyWarning: 'Active parish — please wear respectful attire and keep voices low during Mass.',
+    verified: true,
+  },
+  {
+    id: 'hist-capilla-mortuario',
+    name: 'Capilla Mortuario (Mortuary Chapel)',
+    category: 'Tourism',
+    description:
+      'Historic coral-stone mortuary chapel located immediately beside the Argao Church perimeter along Rizal Street, forming part of the colonial Cabecera de Argao complex.',
+    lat: 9.88167,
+    lng: 123.6075,
+    verified: true,
+  },
+  {
+    id: 'hist-balay-lungsod',
+    name: 'Balay Lungsod sa Argao (Old Municipal Hall)',
+    category: 'Tourism',
+    description:
+      'Historic civic hall facing the town plaza, anchoring the preserved Spanish-era town center and heritage architecture of Poblacion, Argao.',
+    lat: 9.88122,
+    lng: 123.6087,
+    verified: true,
+  },
+  {
+    id: 'hist-cabecera-plaza',
+    name: 'Cabecera de Argao & Historic Plaza',
+    category: 'Tourism',
+    description:
+      'The colonial town square framed by old ancestral houses, stone parish walls, and civic landmarks reflecting traditional Spanish-period urban planning.',
+    lat: 9.8795,
+    lng: 123.608,
+    verified: true,
+  },
+  {
+    id: 'hist-parish-museum',
+    name: 'Museo dela Parroquia de San Miguel',
+    category: 'Tourism',
+    description:
+      'Parish museum located steps from the main church housing ecclesiastical artifacts, centuries-old vestments, statues, and archival records from Argao’s history.',
+    lat: 9.8801,
+    lng: 123.6073,
+    safetyWarning: 'Check local parish office hours before visiting.',
+    verified: true,
+  },
+  {
+    id: 'hist-spanish-cannons',
+    name: 'Old Spanish Coastal Defense Outpost',
+    category: 'Tourism',
+    description:
+      'Coastal heritage spot near the Argao shoreline preserving remnants of old iron cannons historically used to guard the town against sea raids.',
+    lat: 9.8785,
+    lng: 123.6072,
     verified: true,
   },
 ];

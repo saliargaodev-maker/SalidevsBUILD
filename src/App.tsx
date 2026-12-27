@@ -15,7 +15,7 @@ import { ShopPage } from './pages/ShopPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { EventsPage } from './pages/EventsPage';
 import { GalleryPage } from './pages/GalleryPage';
-import { LocationsPage } from './pages/LocationsPage';
+import { MessengerPage } from './pages/MessengerPage';
 import { ContactPage } from './pages/ContactPage';
 import { AccountPage } from './pages/AccountPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
@@ -82,7 +82,8 @@ function AppShell() {
           <Route path="/shop/:slug" element={<ProductDetailPage />} />
           <Route path="/events" element={<EventsPage />} />
           <Route path="/gallery" element={<GalleryPage />} />
-          <Route path="/locations" element={<LocationsPage />} />
+          <Route path="/messenger" element={<MessengerPage />} />
+          <Route path="/locations" element={<MessengerPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/account" element={<AccountPage />} />
           <Route path="/admin" element={<AdminDashboardPage />} />

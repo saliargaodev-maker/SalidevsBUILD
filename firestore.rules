@@ -36,10 +36,10 @@ service cloud.firestore {
     function isAdmin() {
       return isVerified() &&
         request.auth.token.email is string &&
-        request.auth.token.email.lower() in [
-          'saliargaodev@gmail.com',
-          'callekennethkenneth@gmail.com'
-        ];
+        (
+          request.auth.token.email.lower() == 'saliargaodev@gmail.com' ||
+          request.auth.token.email.lower() == 'callekennethkenneth@gmail.com'
+        );
     }
 
     function isOwner(uid) {
@@ -258,6 +258,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidConversation(data) {
+      return data.keys().hasAll(['userId', 'customerName', 'customerEmail', 'lastMessage', 'lastSenderRole', 'status', 'unreadByAdmin', 'unreadByCustomer', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'customerName', 'customerEmail', 'lastMessage', 'lastSenderRole', 'status', 'unreadByAdmin', 'unreadByCustomer', 'aiCategory', 'aiPriority', 'aiSentiment', 'aiSummary', 'aiSuggestedReply', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidString(data.customerName, 1, 120)
+        && isValidString(data.customerEmail, 3, 160)
+        && isValidString(data.lastMessage, 1, 1000)
+        && data.lastSenderRole in ['customer', 'admin', 'ai']
+        && data.status in ['Open', 'Replied', 'Resolved']
+        && data.unreadByAdmin is bool
+        && data.unreadByCustomer is bool
+        && isOptionalString(data, 'aiCategory', 60)
+        && (!('aiPriority' in data) || data.aiPriority in ['Low', 'Normal', 'High'])
+        && isOptionalString(data, 'aiSentiment', 40)
+        && isOptionalString(data, 'aiSummary', 400)
+        && isOptionalString(data, 'aiSuggestedReply', 800)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['conversationId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['conversationId', 'senderId', 'senderName', 'senderRole', 'text', 'createdAt'])
+        && isValidId(data.conversationId)
+        && isValidId(data.senderId)
+        && isValidString(data.senderName, 1, 120)
+        && data.senderRole in ['customer', 'admin', 'ai']
+        && isValidString(data.text, 1, 2000)
+        && data.createdAt is timestamp;
+    }
+
     // ---------- Collections ----------
     match /admins/{uid} {
       allow read, write: if false;
@@ -418,6 +449,48 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if isValidId(inquiryId) && isAdmin() && isValidInquiry(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt;
       allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    match /conversations/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isVerified() && existing().userId == request.auth.uid);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidConversation(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Open'
+        && incoming().lastSenderRole in ['customer', 'ai']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidConversation(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId)
+            && incoming().lastSenderRole in ['customer', 'ai']
+            && incoming().status == 'Open')
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming())
+          && incoming().conversationId == userId
+          && incoming().senderId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            (isOwner(userId) && incoming().senderRole in ['customer', 'ai']) ||
+            (isAdmin() && incoming().senderRole == 'admin')
+          );
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && isAdmin();
+      }
     }
   }
 }

@@ -109,10 +109,10 @@ export function SportDetailPage() {
                 Contact to Inquire
               </Link>
               <Link
-                to="/locations"
+                to="/messenger"
                 className="mt-3 w-full inline-flex items-center justify-center py-2.5 border border-[#DDD5C7] bg-white hover:border-[#0A0D10] text-xs font-semibold text-[#14191F] transition-colors"
               >
-                View Location on Map
+                Chat on Messenger
               </Link>
             </div>
           </aside>

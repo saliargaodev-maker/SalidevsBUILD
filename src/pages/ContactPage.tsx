@@ -84,7 +84,7 @@ export function ContactPage() {
                     <p className="font-semibold text-[#0A0D10]">Address</p>
                     <p>{settings.officeAddress}</p>
                     <a
-                      href="https://www.google.com/maps/dir/?api=1&destination=9.8825,123.6056"
+                      href="https://www.google.com/maps/dir/?api=1&destination=9.875,123.6067"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#0E5A7A] hover:underline mt-1"

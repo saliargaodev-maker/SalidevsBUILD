@@ -57,7 +57,7 @@ export function Footer() {
               <li><Link to="/shop" className="hover:text-white transition-colors">Online Shop</Link></li>
               <li><Link to="/events" className="hover:text-white transition-colors">Events & Competitions</Link></li>
               <li><Link to="/gallery" className="hover:text-white transition-colors">Photo & Video Gallery</Link></li>
-              <li><Link to="/locations" className="hover:text-white transition-colors">Locations & Maps</Link></li>
+              <li><Link to="/messenger" className="hover:text-white transition-colors">Messenger</Link></li>
               <li><Link to="/account" className="hover:text-white transition-colors">My Account</Link></li>
             </ul>
           </div>

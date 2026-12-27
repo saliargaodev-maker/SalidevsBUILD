@@ -103,8 +103,8 @@ export function Navbar() {
                 <Link to="/gallery" className="block px-4 py-2.5 hover:bg-[#F5F2EC] transition-colors">
                   Gallery
                 </Link>
-                <Link to="/locations" className="block px-4 py-2.5 hover:bg-[#F5F2EC] transition-colors">
-                  Locations & Maps
+                <Link to="/messenger" className="block px-4 py-2.5 hover:bg-[#F5F2EC] transition-colors">
+                  Messenger
                 </Link>
                 <Link to="/contact" className="block px-4 py-2.5 hover:bg-[#F5F2EC] transition-colors">
                   Contact Us
@@ -176,7 +176,7 @@ export function Navbar() {
               { to: '/shop', label: 'Shop' },
               { to: '/events', label: 'Events' },
               { to: '/gallery', label: 'Gallery' },
-              { to: '/locations', label: 'Locations & Maps' },
+              { to: '/messenger', label: 'Messenger' },
               { to: '/contact', label: 'Contact Us' },
               { to: '/account', label: 'My Account' },
             ].map((item) => (

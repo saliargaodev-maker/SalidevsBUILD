@@ -234,3 +234,37 @@ export interface SiteSettings {
   bankDetails: string;
   announcement: string;
 }
+
+export type ChatSenderRole = 'customer' | 'admin' | 'ai';
+export type ConversationStatus = 'Open' | 'Replied' | 'Resolved';
+export type AssessmentPriority = 'Low' | 'Normal' | 'High';
+
+export interface Conversation {
+  id: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  lastMessage: string;
+  lastSenderRole: ChatSenderRole;
+  status: ConversationStatus;
+  unreadByAdmin: boolean;
+  unreadByCustomer: boolean;
+  aiCategory?: string;
+  aiPriority?: AssessmentPriority;
+  aiSentiment?: string;
+  aiSummary?: string;
+  aiSuggestedReply?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: ChatSenderRole;
+  text: string;
+  createdAt?: unknown;
+}
+

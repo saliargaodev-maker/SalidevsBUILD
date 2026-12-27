@@ -117,11 +117,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [cart]);
 
   const loadUserProfile = useCallback(async (fbUser: FirebaseUser) => {
+    const expectedUid = fbUser.uid;
     const emailMatchesAdmin = Boolean(fbUser.emailVerified && isAdminEmail(fbUser.email));
-    const adminFlag = emailMatchesAdmin;
-    setIsAdmin(adminFlag);
+    setIsAdmin(emailMatchesAdmin);
 
     if (!fbUser.emailVerified) {
+      if (auth.currentUser?.uid !== expectedUid) return;
       setProfile({
         uid: fbUser.uid,
         displayName: fbUser.displayName || 'Guest Rider',
@@ -132,48 +133,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const userRef = doc(db, 'users', fbUser.uid);
+    const userRef = doc(db, 'users', expectedUid);
     try {
       const snap = await getDoc(userRef);
+      if (auth.currentUser?.uid !== expectedUid) return;
       if (snap.exists()) {
         const data = snap.data() as UserProfile;
         setProfile(data);
       } else {
         const initial: UserProfile = {
-          uid: fbUser.uid,
-          displayName: fbUser.displayName || 'SABAI Member',
-          email: fbUser.email || '',
+          uid: expectedUid,
+          displayName: (fbUser.displayName || 'SABAI Member').trim().slice(0, 120) || 'SABAI Member',
+          email: (fbUser.email || '').trim().slice(0, 160),
           phone: '',
           photoUrl: fbUser.photoURL || '',
           address: '',
-          role: adminFlag ? 'admin' : 'customer',
+          role: emailMatchesAdmin ? 'admin' : 'customer',
         };
         await setDoc(userRef, {
           ...initial,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        if (auth.currentUser?.uid !== expectedUid) return;
         setProfile(initial);
       }
     } catch (error) {
-      handleFirestoreError(error, OperationType.GET, `users/${fbUser.uid}`);
+      if (auth.currentUser?.uid !== expectedUid) return;
+      handleFirestoreError(error, OperationType.GET, `users/${expectedUid}`);
     }
   }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       setUser(fbUser);
+      setProfile((prev) => (prev && prev.uid === fbUser?.uid ? prev : null));
       if (fbUser) {
+        setIsAdmin(Boolean(fbUser.emailVerified && isAdminEmail(fbUser.email)));
         try {
           await loadUserProfile(fbUser);
         } catch {
-          setProfile({
-            uid: fbUser.uid,
-            displayName: fbUser.displayName || 'Member',
-            email: fbUser.email || '',
-            photoUrl: fbUser.photoURL || '',
-            role: 'customer',
-          });
+          if (auth.currentUser?.uid === fbUser.uid) {
+            setProfile({
+              uid: fbUser.uid,
+              displayName: fbUser.displayName || 'Member',
+              email: fbUser.email || '',
+              photoUrl: fbUser.photoURL || '',
+              role: fbUser.emailVerified && isAdminEmail(fbUser.email) ? 'admin' : 'customer',
+            });
+          }
         }
       } else {
         setProfile(null);
