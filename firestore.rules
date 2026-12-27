@@ -1,0 +1,423 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection validation probe (read-only single doc)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          'saliargaodev@gmail.com',
+          'callekennethkenneth@gmail.com'
+        ];
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isNonNegNumber(val, maxVal) {
+      return (val is int || val is float) && val >= 0 && val <= maxVal;
+    }
+
+    // ---------- Entity Validators ----------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'photoUrl', 'address', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 120)
+        && isValidString(data.email, 3, 160)
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'photoUrl', 500)
+        && isOptionalString(data, 'address', 300)
+        && (data.role == 'customer' || data.role == 'admin')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data) {
+      return data.keys().hasAll(['slug', 'title', 'category', 'shortDescription', 'description', 'difficulty', 'duration', 'locationName', 'pricePhp', 'availability', 'imageUrl', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'title', 'category', 'shortDescription', 'description', 'difficulty', 'duration', 'locationName', 'pricePhp', 'availability', 'imageUrl', 'highlights', 'safetyNotes', 'featured', 'active', 'updatedAt'])
+        && isValidString(data.slug, 2, 80)
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && isValidString(data.title, 2, 120)
+        && data.category in ['boardriding', 'adventure']
+        && isValidString(data.shortDescription, 2, 240)
+        && isValidString(data.description, 2, 2500)
+        && data.difficulty in ['Beginner', 'Intermediate', 'Advanced', 'All Levels']
+        && isValidString(data.duration, 1, 60)
+        && isValidString(data.locationName, 2, 120)
+        && isNonNegNumber(data.pricePhp, 500000)
+        && isValidString(data.availability, 1, 120)
+        && isValidString(data.imageUrl, 1, 500)
+        && (!('highlights' in data) || (data.highlights is list && data.highlights.size() <= 10 && (data.highlights.size() == 0 || data.highlights[0] is string)))
+        && isOptionalString(data, 'safetyNotes', 600)
+        && (!('featured' in data) || data.featured is bool)
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['slug', 'name', 'category', 'description', 'pricePhp', 'stock', 'imageUrl', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'name', 'category', 'description', 'pricePhp', 'stock', 'sizes', 'colors', 'imageUrl', 'featured', 'active', 'updatedAt'])
+        && isValidString(data.slug, 2, 80)
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && isValidString(data.name, 2, 120)
+        && data.category in ['Skimboards', 'Longboards', 'Surfskates', 'Wheels & Bearings', 'Protective Gear', 'Apparel', 'Accessories']
+        && isValidString(data.description, 2, 2000)
+        && isNonNegNumber(data.pricePhp, 500000)
+        && isNonNegNumber(data.stock, 100000)
+        && (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 10 && (data.sizes.size() == 0 || data.sizes[0] is string)))
+        && (!('colors' in data) || (data.colors is list && data.colors.size() <= 10 && (data.colors.size() == 0 || data.colors[0] is string)))
+        && isValidString(data.imageUrl, 1, 500)
+        && (!('featured' in data) || data.featured is bool)
+        && data.active is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['referenceCode', 'userId', 'activityId', 'activityTitle', 'locationName', 'date', 'timeSlot', 'participants', 'packageTier', 'totalPhp', 'contactName', 'contactEmail', 'contactPhone', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['referenceCode', 'userId', 'activityId', 'activityTitle', 'locationName', 'date', 'timeSlot', 'participants', 'packageTier', 'totalPhp', 'contactName', 'contactEmail', 'contactPhone', 'specialRequests', 'status', 'adminNotes', 'createdAt', 'updatedAt'])
+        && isValidString(data.referenceCode, 4, 32)
+        && isValidId(data.userId)
+        && isValidString(data.activityId, 1, 128)
+        && isValidString(data.activityTitle, 2, 120)
+        && isValidString(data.locationName, 2, 120)
+        && isValidString(data.date, 8, 20)
+        && isValidString(data.timeSlot, 2, 40)
+        && (data.participants is int && data.participants >= 1 && data.participants <= 50)
+        && data.packageTier in ['Standard Session', 'With Equipment Rental', 'Private Coaching', 'Group Adventure Pack']
+        && isNonNegNumber(data.totalPhp, 1000000)
+        && isValidString(data.contactName, 2, 120)
+        && isValidString(data.contactEmail, 3, 160)
+        && isValidString(data.contactPhone, 6, 40)
+        && isOptionalString(data, 'specialRequests', 600)
+        && isOptionalString(data, 'adminNotes', 500)
+        && data.status in ['Pending', 'Confirmed', 'Paid', 'Completed', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['orderNumber', 'userId', 'itemsSummary', 'itemCount', 'subtotalPhp', 'shippingPhp', 'totalPhp', 'paymentMethod', 'paymentStatus', 'orderStatus', 'contactName', 'contactEmail', 'contactPhone', 'shippingAddress', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderNumber', 'userId', 'itemsSummary', 'itemCount', 'subtotalPhp', 'shippingPhp', 'totalPhp', 'paymentMethod', 'paymentReference', 'paymentStatus', 'orderStatus', 'contactName', 'contactEmail', 'contactPhone', 'shippingAddress', 'createdAt', 'updatedAt'])
+        && isValidString(data.orderNumber, 4, 32)
+        && isValidId(data.userId)
+        && isValidString(data.itemsSummary, 2, 1200)
+        && (data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 200)
+        && isNonNegNumber(data.subtotalPhp, 2000000)
+        && isNonNegNumber(data.shippingPhp, 50000)
+        && isNonNegNumber(data.totalPhp, 2050000)
+        && data.paymentMethod in ['GCash', 'Maya', 'Bank Transfer', 'Cash on Delivery']
+        && isOptionalString(data, 'paymentReference', 100)
+        && data.paymentStatus in ['Awaiting Verification', 'Verified', 'Unpaid', 'Refunded']
+        && data.orderStatus in ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled']
+        && isValidString(data.contactName, 2, 120)
+        && isValidString(data.contactEmail, 3, 160)
+        && isValidString(data.contactPhone, 6, 40)
+        && isValidString(data.shippingAddress, 5, 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['title', 'category', 'date', 'venue', 'description', 'registrationFeePhp', 'status', 'imageUrl', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'date', 'venue', 'description', 'registrationFeePhp', 'registrationDetails', 'resultsNotes', 'imageUrl', 'status', 'updatedAt'])
+        && isValidString(data.title, 2, 140)
+        && data.category in ['Skimboarding', 'Downhill Longboarding', 'Surfskating', 'Festival', 'Clinic', 'Environmental', 'Community']
+        && isValidString(data.date, 4, 32)
+        && isValidString(data.venue, 2, 140)
+        && isValidString(data.description, 2, 2000)
+        && isNonNegNumber(data.registrationFeePhp, 100000)
+        && isOptionalString(data, 'registrationDetails', 600)
+        && isOptionalString(data, 'resultsNotes', 800)
+        && isValidString(data.imageUrl, 1, 500)
+        && data.status in ['Upcoming', 'Open for Registration', 'Completed']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEventRegistration(data) {
+      return data.keys().hasAll(['userId', 'eventId', 'eventTitle', 'participantName', 'email', 'phone', 'division', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'eventId', 'eventTitle', 'participantName', 'email', 'phone', 'division', 'notes', 'status', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidString(data.eventId, 1, 128)
+        && isValidString(data.eventTitle, 2, 140)
+        && isValidString(data.participantName, 2, 120)
+        && isValidString(data.email, 3, 160)
+        && isValidString(data.phone, 6, 40)
+        && isValidString(data.division, 2, 80)
+        && isOptionalString(data, 'notes', 400)
+        && data.status in ['Pending', 'Confirmed', 'Cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll(['name', 'category', 'description', 'lat', 'lng', 'verified', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'description', 'lat', 'lng', 'safetyWarning', 'verified', 'updatedAt'])
+        && isValidString(data.name, 2, 120)
+        && data.category in ['Skimboarding', 'Longboarding', 'Surfskating', 'Meeting Point', 'Tourism']
+        && isValidString(data.description, 2, 600)
+        && (data.lat is int || data.lat is float) && data.lat >= -90 && data.lat <= 90
+        && (data.lng is int || data.lng is float) && data.lng >= -180 && data.lng <= 180
+        && isOptionalString(data, 'safetyWarning', 400)
+        && data.verified is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryMedia(data) {
+      return data.keys().hasAll(['title', 'category', 'mediaType', 'url', 'createdAt'])
+        && data.keys().hasOnly(['title', 'category', 'mediaType', 'url', 'caption', 'createdAt'])
+        && isValidString(data.title, 2, 120)
+        && data.category in ['Skimboarding', 'Longboarding', 'Surfskating', 'Adventures', 'Beaches', 'Mountains', 'Events', 'Community', 'Behind the Scenes']
+        && data.mediaType in ['image', 'video']
+        && isValidString(data.url, 1, 500)
+        && isOptionalString(data, 'caption', 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll(['userId', 'name', 'email', 'type', 'subject', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'name', 'email', 'phone', 'type', 'subject', 'message', 'status', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidString(data.name, 2, 120)
+        && isValidString(data.email, 3, 160)
+        && isOptionalString(data, 'phone', 40)
+        && data.type in ['General Contact', 'Adventure Inquiry', 'Group Booking', 'Partnership']
+        && isValidString(data.subject, 2, 160)
+        && isValidString(data.message, 5, 1500)
+        && data.status in ['New', 'Reviewed', 'Resolved']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['productId', 'userId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['productId', 'userId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && isValidString(data.productId, 1, 128)
+        && isValidId(data.userId)
+        && isValidString(data.authorName, 2, 120)
+        && (data.rating is int && data.rating >= 1 && data.rating <= 5)
+        && isValidString(data.comment, 3, 800)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['businessName', 'contactEmail', 'contactPhone', 'officeAddress', 'updatedAt'])
+        && data.keys().hasOnly(['businessName', 'tagline', 'aboutBackground', 'mission', 'vision', 'contactPhone', 'contactEmail', 'officeAddress', 'facebookUrl', 'messengerUrl', 'gcashDetails', 'mayaDetails', 'bankDetails', 'announcement', 'updatedAt'])
+        && isValidString(data.businessName, 2, 140)
+        && isOptionalString(data, 'tagline', 200)
+        && isOptionalString(data, 'aboutBackground', 2000)
+        && isOptionalString(data, 'mission', 1000)
+        && isOptionalString(data, 'vision', 1000)
+        && isValidString(data.contactPhone, 4, 80)
+        && isValidString(data.contactEmail, 3, 160)
+        && isValidString(data.officeAddress, 4, 240)
+        && isOptionalString(data, 'facebookUrl', 300)
+        && isOptionalString(data, 'messengerUrl', 300)
+        && isOptionalString(data, 'gcashDetails', 240)
+        && isOptionalString(data, 'mayaDetails', 240)
+        && isOptionalString(data, 'bankDetails', 300)
+        && isOptionalString(data, 'announcement', 240)
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Collections ----------
+    match /admins/{uid} {
+      allow read, write: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isOwner(uid)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'customer' || isAdmin());
+      allow update: if isValidId(uid)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(uid)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'photoUrl', 'address', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /activities/{activityId} {
+      allow get: if isValidId(activityId);
+      allow list: if true;
+      allow create, update: if isValidId(activityId) && isAdmin() && isValidActivity(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(activityId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update: if isValidId(productId) && isAdmin() && isValidProduct(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+      allow create, update: if isValidId(eventId) && isAdmin() && isValidEvent(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(eventId) && isAdmin();
+    }
+
+    match /locations/{locationId} {
+      allow get: if isValidId(locationId);
+      allow list: if true;
+      allow create, update: if isValidId(locationId) && isAdmin() && isValidLocation(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(locationId) && isAdmin();
+    }
+
+    match /gallery/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+      allow create, update: if isValidId(mediaId) && isAdmin() && isValidGalleryMedia(incoming()) && incoming().createdAt == request.time;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    match /siteSettings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidSiteSettings(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isVerified()
+        && isValidReview(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+    }
+
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(bookingId)
+        && isVerified()
+        && isValidBooking(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isVerified()
+            && existing().userId == request.auth.uid
+            && !(existing().status in ['Completed', 'Cancelled'])
+            && incoming().status == 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'specialRequests', 'updatedAt']))
+        );
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId)
+        && isVerified()
+        && isValidOrder(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().orderStatus == 'Pending'
+        && incoming().paymentStatus in ['Awaiting Verification', 'Unpaid']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isVerified()
+            && existing().userId == request.auth.uid
+            && existing().orderStatus == 'Pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['paymentReference', 'paymentStatus', 'updatedAt'])
+            && incoming().paymentStatus == 'Awaiting Verification')
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /eventRegistrations/{regId} {
+      allow get: if isValidId(regId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(regId)
+        && isVerified()
+        && isValidEventRegistration(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(regId) && isAdmin() && isValidEventRegistration(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(regId) && isAdmin();
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(inquiryId)
+        && isVerified()
+        && isValidInquiry(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'New'
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(inquiryId) && isAdmin() && isValidInquiry(incoming()) && incoming().userId == existing().userId && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+  }
+}

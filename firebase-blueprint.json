@@ -1,0 +1,252 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered customer or administrator profile.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "address": { "type": "string", "maxLength": 300 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "createdAt", "updatedAt"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Boardriding sport or outdoor adventure offered by SABAI.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["boardriding", "adventure"] },
+        "shortDescription": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 2500 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced", "All Levels"] },
+        "duration": { "type": "string", "maxLength": 60 },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "pricePhp": { "type": "number" },
+        "availability": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "highlights": { "type": "array" },
+        "safetyNotes": { "type": "string", "maxLength": 600 },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "category", "shortDescription", "description", "difficulty", "duration", "locationName", "pricePhp", "availability", "imageUrl", "active", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Board, gear, or apparel sold in the SABAI online shop.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Skimboards", "Longboards", "Surfskates", "Wheels & Bearings", "Protective Gear", "Apparel", "Accessories"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "pricePhp": { "type": "number" },
+        "stock": { "type": "number" },
+        "sizes": { "type": "array" },
+        "colors": { "type": "array" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "featured": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "name", "category", "description", "pricePhp", "stock", "imageUrl", "active", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Customer adventure or lesson reservation awaiting administrator approval.",
+      "type": "object",
+      "properties": {
+        "referenceCode": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityId": { "type": "string", "maxLength": 128 },
+        "activityTitle": { "type": "string", "maxLength": 120 },
+        "locationName": { "type": "string", "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 20 },
+        "timeSlot": { "type": "string", "maxLength": 40 },
+        "participants": { "type": "number" },
+        "packageTier": { "type": "string", "enum": ["Standard Session", "With Equipment Rental", "Private Coaching", "Group Adventure Pack"] },
+        "totalPhp": { "type": "number" },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "specialRequests": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Paid", "Completed", "Cancelled"] },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referenceCode", "userId", "activityId", "activityTitle", "locationName", "date", "timeSlot", "participants", "packageTier", "totalPhp", "contactName", "contactEmail", "contactPhone", "status", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Online shop order placed by a verified customer.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 32 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemsSummary": { "type": "string", "maxLength": 1200 },
+        "itemCount": { "type": "number" },
+        "subtotalPhp": { "type": "number" },
+        "shippingPhp": { "type": "number" },
+        "totalPhp": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["GCash", "Maya", "Bank Transfer", "Cash on Delivery"] },
+        "paymentReference": { "type": "string", "maxLength": 100 },
+        "paymentStatus": { "type": "string", "enum": ["Awaiting Verification", "Verified", "Unpaid", "Refunded"] },
+        "orderStatus": { "type": "string", "enum": ["Pending", "Processing", "Shipped", "Delivered", "Cancelled"] },
+        "contactName": { "type": "string", "maxLength": 120 },
+        "contactEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "shippingAddress": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "userId", "itemsSummary", "itemCount", "subtotalPhp", "shippingPhp", "totalPhp", "paymentMethod", "paymentStatus", "orderStatus", "contactName", "contactEmail", "contactPhone", "shippingAddress", "createdAt", "updatedAt"]
+    },
+    "EventItem": {
+      "title": "EventItem",
+      "description": "Competition, festival, clinic, or community event.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Skimboarding", "Downhill Longboarding", "Surfskating", "Festival", "Clinic", "Environmental", "Community"] },
+        "date": { "type": "string", "maxLength": 32 },
+        "venue": { "type": "string", "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "registrationFeePhp": { "type": "number" },
+        "registrationDetails": { "type": "string", "maxLength": 600 },
+        "resultsNotes": { "type": "string", "maxLength": 800 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Upcoming", "Open for Registration", "Completed"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "date", "venue", "description", "registrationFeePhp", "status", "imageUrl", "updatedAt"]
+    },
+    "EventRegistration": {
+      "title": "EventRegistration",
+      "description": "Participant registration for a SABAI event.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventId": { "type": "string", "maxLength": 128 },
+        "eventTitle": { "type": "string", "maxLength": 140 },
+        "participantName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "division": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Confirmed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "eventId", "eventTitle", "participantName", "email", "phone", "division", "status", "createdAt"]
+    },
+    "LocationPin": {
+      "title": "LocationPin",
+      "description": "Verified boardriding, adventure, or meeting point location in Argao, Cebu.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Skimboarding", "Longboarding", "Surfskating", "Meeting Point", "Tourism"] },
+        "description": { "type": "string", "maxLength": 600 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "safetyWarning": { "type": "string", "maxLength": 400 },
+        "verified": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "description", "lat", "lng", "verified", "updatedAt"]
+    },
+    "GalleryMedia": {
+      "title": "GalleryMedia",
+      "description": "Gallery photograph or video item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Skimboarding", "Longboarding", "Surfskating", "Adventures", "Beaches", "Mountains", "Events", "Community", "Behind the Scenes"] },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "url": { "type": "string", "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "mediaType", "url", "createdAt"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Contact or adventure inquiry submitted via Contact Us.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["General Contact", "Adventure Inquiry", "Group Booking", "Partnership"] },
+        "subject": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["New", "Reviewed", "Resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "type", "subject", "message", "status", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer review for a shop product.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "userId", "authorName", "rating", "comment", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Admin-editable company profile, contact details, Facebook integration, and payment settings.",
+      "type": "object",
+      "properties": {
+        "businessName": { "type": "string", "maxLength": 140 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "aboutBackground": { "type": "string", "maxLength": 2000 },
+        "mission": { "type": "string", "maxLength": 1000 },
+        "vision": { "type": "string", "maxLength": 1000 },
+        "contactPhone": { "type": "string", "maxLength": 80 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "officeAddress": { "type": "string", "maxLength": 240 },
+        "facebookUrl": { "type": "string", "maxLength": 300 },
+        "messengerUrl": { "type": "string", "maxLength": 300 },
+        "gcashDetails": { "type": "string", "maxLength": 240 },
+        "mayaDetails": { "type": "string", "maxLength": 240 },
+        "bankDetails": { "type": "string", "maxLength": 300 },
+        "announcement": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "contactEmail", "contactPhone", "officeAddress", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Private customer profile documents." },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Authorized admin role registry." },
+    "/activities/{activityId}": { "schema": { "$ref": "#/entities/Activity" }, "description": "Boardriding sports and adventures." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Shop catalog items." },
+    "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/Booking" }, "description": "Adventure reservations." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Shop orders." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/EventItem" }, "description": "Competitions and community events." },
+    "/eventRegistrations/{regId}": { "schema": { "$ref": "#/entities/EventRegistration" }, "description": "Event registrations." },
+    "/locations/{locationId}": { "schema": { "$ref": "#/entities/LocationPin" }, "description": "Verified map locations." },
+    "/gallery/{mediaId}": { "schema": { "$ref": "#/entities/GalleryMedia" }, "description": "Gallery media items." },
+    "/inquiries/{inquiryId}": { "schema": { "$ref": "#/entities/Inquiry" }, "description": "Contact and adventure inquiries." },
+    "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Product reviews." },
+    "/siteSettings/{settingId}": { "schema": { "$ref": "#/entities/SiteSettings" }, "description": "Site-wide editable settings." }
+  }
+}

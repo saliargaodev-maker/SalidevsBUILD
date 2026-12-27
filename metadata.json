@@ -1,0 +1,6 @@
+{
+  "name": "Sali Argao Boardriding and Adventures Inc.",
+  "description": "Official boardriding, adventure tourism, sports training, events, and handcrafted board shop in Argao, Cebu, Philippines.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
