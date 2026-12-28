@@ -6,6 +6,7 @@
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 30, "pattern": "^[a-z0-9_.]+$" },
         "displayName": { "type": "string", "maxLength": 120 },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 40 },
@@ -270,22 +271,22 @@
       },
       "required": ["conversationId", "senderId", "senderName", "senderRole", "text", "createdAt"]
     },
-    "UsernameLookup": {
-      "title": "UsernameLookup",
-      "description": "Exact-match lookup mapping a unique lowercase username to a user's sign-in email (listing disabled).",
+    "AdminUsername": {
+      "title": "AdminUsername",
+      "description": "Developer-managed registry of usernames granted administrator access.",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "username": { "type": "string", "maxLength": 30, "pattern": "^[a-z0-9_.]+$" },
+        "addedBy": { "type": "string", "maxLength": 30, "pattern": "^[a-z0-9_.]+$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "createdAt"]
+      "required": ["username", "addedBy", "createdAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Private customer profile documents." },
-    "/admins/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Authorized admin role registry." },
-    "/usernames/{username}": { "schema": { "$ref": "#/entities/UsernameLookup" }, "description": "Exact-match username lookup for sign-in." },
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Locked legacy admin registry." },
+    "/adminUsernames/{username}": { "schema": { "$ref": "#/entities/AdminUsername" }, "description": "Developer-managed admin usernames." },
     "/activities/{activityId}": { "schema": { "$ref": "#/entities/Activity" }, "description": "Boardriding sports and adventures." },
     "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Shop catalog items." },
     "/bookings/{bookingId}": { "schema": { "$ref": "#/entities/Booking" }, "description": "Adventure reservations." },

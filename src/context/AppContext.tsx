@@ -2,8 +2,6 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
-  sendEmailVerification,
-  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -20,7 +18,15 @@ import {
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db, isAdminEmail } from '../lib/firebase';
+import {
+  auth,
+  db,
+  extractUsernameFromEmail,
+  isDeveloperUsername,
+  isValidUsername,
+  normalizeUsername,
+  usernameToAuthEmail,
+} from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
 import {
   Activity,
@@ -43,29 +49,22 @@ import {
 
 const CART_KEY = 'sabai_cart_v1';
 
-export type AuthMode = 'signin' | 'signup' | 'reset';
+export type AuthMode = 'signin' | 'signup';
 
 interface AppContextValue {
   user: FirebaseUser | null;
   profile: UserProfile | null;
+  username: string;
   authReady: boolean;
-  emailVerified: boolean;
+  isDeveloper: boolean;
   isAdmin: boolean;
   signingIn: boolean;
   authModalOpen: boolean;
   authModalMode: AuthMode;
   openAuthModal: (mode?: AuthMode) => void;
   closeAuthModal: () => void;
-  signInWithIdentifier: (identifier: string, password: string) => Promise<void>;
-  signUpWithEmail: (
-    displayName: string,
-    username: string,
-    email: string,
-    password: string
-  ) => Promise<void>;
-  sendPasswordReset: (emailOrUsername: string) => Promise<string>;
-  resendVerificationEmail: () => Promise<void>;
-  reloadCurrentUser: () => Promise<boolean>;
+  signInWithUsername: (username: string, password: string) => Promise<void>;
+  signUpWithUsername: (displayName: string, username: string, password: string) => Promise<void>;
   logOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 
@@ -98,8 +97,9 @@ const AppContext = createContext<AppContextValue | undefined>(undefined);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [username, setUsername] = useState('');
   const [authReady, setAuthReady] = useState(false);
-  const [emailVerified, setEmailVerified] = useState(false);
+  const [isDeveloper, setIsDeveloper] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -141,20 +141,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const loadUserProfile = useCallback(async (fbUser: FirebaseUser) => {
     const expectedUid = fbUser.uid;
-    const emailMatchesAdmin = Boolean(fbUser.emailVerified && isAdminEmail(fbUser.email));
-    setIsAdmin(emailMatchesAdmin);
+    const uname = extractUsernameFromEmail(fbUser.email);
+    const devFlag = isDeveloperUsername(uname);
 
-    if (!fbUser.emailVerified) {
-      if (auth.currentUser?.uid !== expectedUid) return;
-      setProfile({
-        uid: fbUser.uid,
-        displayName: fbUser.displayName || 'Guest Rider',
-        email: fbUser.email || '',
-        photoUrl: fbUser.photoURL || '',
-        role: 'customer',
-      });
-      return;
+    let adminFlag = devFlag;
+    if (!adminFlag && uname && isValidUsername(uname)) {
+      try {
+        const adminSnap = await getDoc(doc(db, 'adminUsernames', uname));
+        if (auth.currentUser?.uid !== expectedUid) return;
+        adminFlag = adminSnap.exists();
+      } catch {
+        adminFlag = false;
+      }
     }
+
+    if (auth.currentUser?.uid !== expectedUid) return;
+    setUsername(uname);
+    setIsDeveloper(devFlag);
+    setIsAdmin(adminFlag);
 
     const userRef = doc(db, 'users', expectedUid);
     try {
@@ -162,16 +166,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (auth.currentUser?.uid !== expectedUid) return;
       if (snap.exists()) {
         const data = snap.data() as UserProfile;
-        setProfile(data);
+        setProfile({
+          ...data,
+          username: data.username || uname || undefined,
+        });
       } else {
         const initial: UserProfile = {
           uid: expectedUid,
-          displayName: (fbUser.displayName || 'SABAI Member').trim().slice(0, 120) || 'SABAI Member',
+          ...(uname ? { username: uname } : {}),
+          displayName:
+            (fbUser.displayName || uname || 'SABAI Member').trim().slice(0, 120) || 'SABAI Member',
           email: (fbUser.email || '').trim().slice(0, 160),
           phone: '',
           photoUrl: fbUser.photoURL || '',
           address: '',
-          role: emailMatchesAdmin ? 'admin' : 'customer',
+          role: adminFlag ? 'admin' : 'customer',
         };
         await setDoc(userRef, {
           ...initial,
@@ -190,25 +199,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (fbUser) => {
       setUser(fbUser);
-      setEmailVerified(Boolean(fbUser?.emailVerified));
       setProfile((prev) => (prev && prev.uid === fbUser?.uid ? prev : null));
       if (fbUser) {
-        setIsAdmin(Boolean(fbUser.emailVerified && isAdminEmail(fbUser.email)));
+        const uname = extractUsernameFromEmail(fbUser.email);
+        const devFlag = isDeveloperUsername(uname);
+        setUsername(uname);
+        setIsDeveloper(devFlag);
+        setIsAdmin(devFlag);
         try {
           await loadUserProfile(fbUser);
         } catch {
           if (auth.currentUser?.uid === fbUser.uid) {
             setProfile({
               uid: fbUser.uid,
-              displayName: fbUser.displayName || 'Member',
+              ...(uname ? { username: uname } : {}),
+              displayName: fbUser.displayName || uname || 'Member',
               email: fbUser.email || '',
               photoUrl: fbUser.photoURL || '',
-              role: fbUser.emailVerified && isAdminEmail(fbUser.email) ? 'admin' : 'customer',
+              role: devFlag ? 'admin' : 'customer',
             });
           }
         }
       } else {
         setProfile(null);
+        setUsername('');
+        setIsDeveloper(false);
         setIsAdmin(false);
       }
       setAuthReady(true);
@@ -316,62 +331,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       case 'auth/invalid-credential':
       case 'auth/wrong-password':
       case 'auth/user-not-found':
-        return 'Incorrect Gmail/username or password. Please check your details and try again.';
+        return 'Incorrect username or password.';
       case 'auth/email-already-in-use':
-        return 'An account with this Gmail already exists. Try signing in instead.';
+        return 'That username is already taken.';
       case 'auth/weak-password':
         return 'Password must be at least 6 characters long.';
       case 'auth/invalid-email':
-        return 'Please enter a valid Gmail or email address.';
+        return 'Please enter a valid username (3–30 letters, numbers, _ or .).';
       case 'auth/too-many-requests':
         return 'Too many attempts. Please wait a moment and try again.';
       case 'auth/operation-not-allowed':
-        return 'Email/Password sign-in is not enabled yet. Enable it in Firebase Console under Authentication > Sign-in method.';
+        return 'Username/password sign-in is not enabled yet. Enable Email/Password in Firebase Console under Authentication > Sign-in method.';
       default:
         return 'Could not complete authentication. Please check your connection and try again.';
     }
   };
 
-  const getActionCodeSettings = () => {
-    const base = import.meta.env.BASE_URL || '/';
-    return {
-      url: `${window.location.origin}${base}auth-action`,
-      handleCodeInApp: false,
-    };
-  };
-
-  const normalizeUsername = (raw: string): string =>
-    raw.trim().toLowerCase().replace(/^@/, '');
-
-  const resolveEmailFromIdentifier = async (identifier: string): Promise<string> => {
-    const cleaned = identifier.trim();
-    if (!cleaned) {
-      throw new Error('Please enter your Gmail or username.');
-    }
-    if (cleaned.includes('@')) {
-      return cleaned.toLowerCase();
-    }
-    const uname = normalizeUsername(cleaned);
-    if (!/^[a-z0-9_.]{3,30}$/.test(uname)) {
-      throw new Error('Enter a valid Gmail address or username (3–30 letters, numbers, _ or .).');
-    }
-    const snap = await getDoc(doc(db, 'usernames', uname));
-    if (!snap.exists()) {
-      throw new Error('Username not found. Please check the spelling or sign in with your Gmail.');
-    }
-    const data = snap.data() as { email?: string };
-    if (!data?.email) {
-      throw new Error('Could not resolve that username. Please sign in with your Gmail.');
-    }
-    return data.email.trim().toLowerCase();
-  };
-
-  const signInWithIdentifier = useCallback(
-    async (identifier: string, password: string) => {
+  const signInWithUsername = useCallback(
+    async (rawUsername: string, password: string) => {
       setSigningIn(true);
       try {
-        const email = await resolveEmailFromIdentifier(identifier);
-        await signInWithEmailAndPassword(auth, email, password);
+        const uname = normalizeUsername(rawUsername);
+        if (!isValidUsername(uname)) {
+          throw new Error('Username must be 3–30 characters using letters, numbers, _ or . only.');
+        }
+        const internalEmail = usernameToAuthEmail(uname);
+        await signInWithEmailAndPassword(auth, internalEmail, password);
         setAuthModalOpen(false);
         showToast('Signed in successfully.');
       } catch (err) {
@@ -386,53 +371,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
-  const signUpWithEmail = useCallback(
-    async (displayName: string, rawUsername: string, email: string, password: string) => {
+  const signUpWithUsername = useCallback(
+    async (displayName: string, rawUsername: string, password: string) => {
       setSigningIn(true);
       try {
         const cleanName = displayName.trim().slice(0, 120) || 'SABAI Member';
-        const cleanEmail = email.trim().toLowerCase();
         const uname = normalizeUsername(rawUsername);
-
-        if (uname) {
-          if (!/^[a-z0-9_.]{3,30}$/.test(uname)) {
-            throw new Error('Username must be 3–30 characters using letters, numbers, _ or . only.');
-          }
-          const existingUname = await getDoc(doc(db, 'usernames', uname));
-          if (existingUname.exists()) {
-            throw new Error('That username is already taken. Please choose another one.');
-          }
+        if (!isValidUsername(uname)) {
+          throw new Error('Username must be 3–30 characters using letters, numbers, _ or . only.');
         }
-
-        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        if (password.length < 6) {
+          throw new Error('Password must be at least 6 characters long.');
+        }
+        const internalEmail = usernameToAuthEmail(uname);
+        const cred = await createUserWithEmailAndPassword(auth, internalEmail, password);
         await updateProfile(cred.user, { displayName: cleanName });
-
-        if (uname) {
-          try {
-            await setDoc(doc(db, 'usernames', uname), {
-              uid: cred.user.uid,
-              email: cleanEmail,
-              createdAt: serverTimestamp(),
-            });
-          } catch {
-            // Non-blocking: user can still sign in with Gmail
-          }
-        }
-
-        try {
-          await sendEmailVerification(cred.user, getActionCodeSettings());
-        } catch (verifyErr) {
-          if (shouldFallbackActionSettings(verifyErr)) {
-            try {
-              await sendEmailVerification(cred.user);
-            } catch {
-              // Non-blocking: user can resend from verification banner
-            }
-          }
-        }
-
         setAuthModalOpen(false);
-        showToast('Account created! Check your Gmail to verify your account.');
+        showToast(`Account @${uname} created!`);
       } catch (err) {
         if (err instanceof Error && !('code' in (err as object))) {
           throw err;
@@ -444,73 +399,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [showToast]
   );
-
-  const sendPasswordReset = useCallback(async (emailOrUsername: string): Promise<string> => {
-    setSigningIn(true);
-    try {
-      const targetEmail = await resolveEmailFromIdentifier(emailOrUsername);
-      try {
-        await sendPasswordResetEmail(auth, targetEmail, getActionCodeSettings());
-      } catch (resetErr) {
-        if (shouldFallbackActionSettings(resetErr)) {
-          await sendPasswordResetEmail(auth, targetEmail);
-        } else {
-          throw resetErr;
-        }
-      }
-      return targetEmail;
-    } catch (err) {
-      if (err instanceof Error && !('code' in (err as object))) {
-        throw err;
-      }
-      throw new Error(mapAuthError(err));
-    } finally {
-      setSigningIn(false);
-    }
-  }, []);
-
-  const shouldFallbackActionSettings = (err: unknown): boolean => {
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code?: unknown }).code || '')
-        : '';
-    return code === 'auth/unauthorized-continue-uri' || code === 'auth/invalid-continue-uri';
-  };
-
-  const resendVerificationEmail = useCallback(async () => {
-    if (!auth.currentUser) return;
-    try {
-      try {
-        await sendEmailVerification(auth.currentUser, getActionCodeSettings());
-      } catch (verifyErr) {
-        if (shouldFallbackActionSettings(verifyErr)) {
-          await sendEmailVerification(auth.currentUser);
-        } else {
-          throw verifyErr;
-        }
-      }
-      showToast('Verification email sent. Please check your inbox and spam folder.');
-    } catch (err) {
-      throw new Error(mapAuthError(err));
-    }
-  }, [showToast]);
-
-  const reloadCurrentUser = useCallback(async (): Promise<boolean> => {
-    if (!auth.currentUser) return false;
-    await auth.currentUser.reload();
-    await auth.currentUser.getIdToken(true);
-    const refreshed = auth.currentUser;
-    const verified = Boolean(refreshed.emailVerified);
-    setUser(refreshed);
-    setEmailVerified(verified);
-    if (verified) {
-      await loadUserProfile(refreshed);
-      showToast('Email verified! You now have full access.');
-    } else {
-      showToast('Your email is not verified yet. Please click the link in your inbox.');
-    }
-    return verified;
-  }, [loadUserProfile, showToast]);
 
   const logOut = useCallback(async () => {
     await signOut(auth);
@@ -577,19 +465,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         profile,
+        username,
         authReady,
-        emailVerified,
+        isDeveloper,
         isAdmin,
         signingIn,
         authModalOpen,
         authModalMode,
         openAuthModal,
         closeAuthModal,
-        signInWithIdentifier,
-        signUpWithEmail,
-        sendPasswordReset,
-        resendVerificationEmail,
-        reloadCurrentUser,
+        signInWithUsername,
+        signUpWithUsername,
         logOut,
         refreshProfile,
         activities,

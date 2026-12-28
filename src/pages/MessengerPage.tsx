@@ -25,9 +25,15 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { EmailAuthPanel, VerificationBanner } from '../components/auth/EmailAuthPanel';
+import { EmailAuthPanel } from '../components/auth/EmailAuthPanel';
 import { useApp } from '../context/AppContext';
-import { auth, db, isAdminEmail } from '../lib/firebase';
+import {
+  auth,
+  db,
+  extractUsernameFromEmail,
+  INTERNAL_AUTH_DOMAIN,
+  isDeveloperEmail,
+} from '../lib/firebase';
 import { OperationType } from '../lib/firestoreErrors';
 import { usePageMeta } from '../lib/format';
 import {
@@ -52,6 +58,15 @@ const PRIORITY_STYLES: Record<AssessmentPriority, string> = {
   Low: 'bg-[#F5F2EC] text-[#55616D] border-[#DDD5C7]',
 };
 
+function formatChatHandle(emailOrHandle?: string): string {
+  if (!emailOrHandle) return 'Member';
+  if (emailOrHandle.toLowerCase().endsWith(`@${INTERNAL_AUTH_DOMAIN}`)) {
+    const uname = extractUsernameFromEmail(emailOrHandle);
+    return uname ? `@${uname}` : 'Member';
+  }
+  return emailOrHandle;
+}
+
 function getFirestoreErrorCode(err: unknown): string {
   if (typeof err === 'object' && err !== null && 'code' in err) {
     return String((err as { code?: unknown }).code || '');
@@ -65,7 +80,6 @@ function logFirestoreContext(error: unknown, operationType: OperationType, path:
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
       isAnonymous: auth.currentUser?.isAnonymous,
       tenantId: auth.currentUser?.tenantId,
       providerInfo:
@@ -86,8 +100,7 @@ export function MessengerPage() {
     'Chat directly with Sali Argao Boardriding and Adventures Inc. (SABAI) with instant AI assessment and official admin replies.'
   );
 
-  const { user, profile, authReady, emailVerified, isAdmin, settings, showToast } =
-    useApp();
+  const { user, profile, username, authReady, isAdmin, settings, showToast } = useApp();
 
   // Admin inbox state
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -105,7 +118,7 @@ export function MessengerPage() {
 
   const scrollEndRef = useRef<HTMLDivElement>(null);
 
-  const currentUid = user && emailVerified ? user.uid : null;
+  const currentUid = user ? user.uid : null;
   const authMatchesUser = Boolean(currentUid && auth.currentUser?.uid === currentUid);
   const targetConversationId = isAdmin ? selectedConvId : authMatchesUser ? currentUid : null;
 
@@ -121,14 +134,7 @@ export function MessengerPage() {
 
   // Admin: listen to all conversations
   useEffect(() => {
-    if (
-      !authReady ||
-      !isAdmin ||
-      !currentUid ||
-      auth.currentUser?.uid !== currentUid ||
-      !auth.currentUser?.emailVerified ||
-      !isAdminEmail(auth.currentUser?.email)
-    ) {
+    if (!authReady || !isAdmin || !currentUid || auth.currentUser?.uid !== currentUid) {
       setConversations([]);
       return;
     }
@@ -157,9 +163,7 @@ export function MessengerPage() {
         const code = getFirestoreErrorCode(err);
         if (
           code === 'permission-denied' &&
-          (!auth.currentUser ||
-            auth.currentUser.uid !== expectedUid ||
-            !isAdminEmail(auth.currentUser.email))
+          (!auth.currentUser || auth.currentUser.uid !== expectedUid)
         ) {
           return;
         }
@@ -202,9 +206,7 @@ export function MessengerPage() {
         const code = getFirestoreErrorCode(err);
         if (
           code === 'permission-denied' &&
-          (!auth.currentUser ||
-            !auth.currentUser.emailVerified ||
-            auth.currentUser.uid !== expectedUid)
+          (!auth.currentUser || auth.currentUser.uid !== expectedUid)
         ) {
           return;
         }
@@ -251,9 +253,7 @@ export function MessengerPage() {
         const code = getFirestoreErrorCode(err);
         if (
           code === 'permission-denied' &&
-          (!auth.currentUser ||
-            !auth.currentUser.emailVerified ||
-            auth.currentUser.uid !== expectedUid)
+          (!auth.currentUser || auth.currentUser.uid !== expectedUid)
         ) {
           return;
         }
@@ -274,10 +274,10 @@ export function MessengerPage() {
   async function handleCustomerSend(e: FormEvent) {
     e.preventDefault();
     const activeUser = auth.currentUser;
-    if (!user || !activeUser || !user.emailVerified || !activeUser.emailVerified || isAdmin) {
+    if (!user || !activeUser || isAdmin) {
       return;
     }
-    if (activeUser.uid !== user.uid || isAdminEmail(activeUser.email)) {
+    if (activeUser.uid !== user.uid || isDeveloperEmail(activeUser.email)) {
       setChatError('Your signed-in account changed. Please refresh the page before sending.');
       return;
     }
@@ -288,11 +288,15 @@ export function MessengerPage() {
     const displayName =
       (profile?.uid === expectedUid ? profile.displayName : '') ||
       activeUser.displayName ||
+      username ||
       'Customer';
     const safeDisplayName = displayName.trim().slice(0, 120) || 'Customer';
-    const email = (activeUser.email || '').trim().slice(0, 160);
-    if (email.length < 3) {
-      setChatError('A verified email address is required to send messages.');
+    const uname = extractUsernameFromEmail(activeUser.email);
+    const contactHandle = (uname ? `@${uname}` : activeUser.email || safeDisplayName)
+      .trim()
+      .slice(0, 160);
+    if (contactHandle.length < 3) {
+      setChatError('A valid account username is required to send messages.');
       return;
     }
 
@@ -312,7 +316,7 @@ export function MessengerPage() {
       if (existingSnap.exists()) {
         await updateDoc(convRef, {
           customerName: safeDisplayName,
-          customerEmail: email,
+          customerEmail: contactHandle,
           lastMessage: text.slice(0, 1000),
           lastSenderRole: 'customer',
           status: 'Open',
@@ -324,7 +328,7 @@ export function MessengerPage() {
         await setDoc(convRef, {
           userId: expectedUid,
           customerName: safeDisplayName,
-          customerEmail: email,
+          customerEmail: contactHandle,
           lastMessage: text.slice(0, 1000),
           lastSenderRole: 'customer',
           status: 'Open',
@@ -428,15 +432,7 @@ export function MessengerPage() {
   async function handleAdminReply(e: FormEvent) {
     e.preventDefault();
     const activeUser = auth.currentUser;
-    if (
-      !user ||
-      !activeUser ||
-      !isAdmin ||
-      !selectedConvId ||
-      activeUser.uid !== user.uid ||
-      !activeUser.emailVerified ||
-      !isAdminEmail(activeUser.email)
-    ) {
+    if (!user || !activeUser || !isAdmin || !selectedConvId || activeUser.uid !== user.uid) {
       setChatError('Admin session changed. Please refresh the page before replying.');
       return;
     }
@@ -450,7 +446,8 @@ export function MessengerPage() {
     try {
       const convRef = doc(db, 'conversations', convId);
       const msgsCol = collection(db, 'conversations', convId, 'messages');
-      const adminName = (activeUser.displayName || 'SABAI Admin').trim().slice(0, 120) || 'SABAI Admin';
+      const adminName =
+        (activeUser.displayName || username || 'SABAI Admin').trim().slice(0, 120) || 'SABAI Admin';
 
       await addDoc(msgsCol, {
         conversationId: convId,
@@ -488,7 +485,7 @@ export function MessengerPage() {
   }
 
   async function updateConvStatus(convId: string, status: ConversationStatus) {
-    if (!isAdmin || !auth.currentUser?.emailVerified || !isAdminEmail(auth.currentUser.email)) {
+    if (!isAdmin || !auth.currentUser) {
       return;
     }
     try {
@@ -506,7 +503,7 @@ export function MessengerPage() {
   }
 
   async function removeConversation(convId: string) {
-    if (!isAdmin || !auth.currentUser?.emailVerified || !isAdminEmail(auth.currentUser.email)) {
+    if (!isAdmin || !auth.currentUser) {
       return;
     }
     try {
@@ -522,7 +519,7 @@ export function MessengerPage() {
 
   async function markReadByAdmin(conv: Conversation) {
     setSelectedConvId(conv.id);
-    if (conv.unreadByAdmin && auth.currentUser?.emailVerified && isAdminEmail(auth.currentUser.email)) {
+    if (conv.unreadByAdmin && isAdmin && auth.currentUser) {
       try {
         await updateDoc(doc(db, 'conversations', conv.id), {
           unreadByAdmin: false,
@@ -594,12 +591,8 @@ export function MessengerPage() {
               <MessageCircle className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" aria-hidden="true" />
               <EmailAuthPanel
                 title="Sign In to Start Chatting"
-                subtitle="Sign in or create an account with your Gmail or username and password to open your private SABAI Messenger thread."
+                subtitle="Sign in or create an account with your username and password to open your private SABAI Messenger thread."
               />
-            </div>
-          ) : !emailVerified ? (
-            <div className="max-w-2xl mx-auto">
-              <VerificationBanner />
             </div>
           ) : isAdmin ? (
             /* ADMIN MESSENGER INBOX */
@@ -651,7 +644,7 @@ export function MessengerPage() {
                             )}
                           </div>
                           <p className="text-[11px] text-[#55616D] truncate mt-0.5">
-                            {conv.customerEmail}
+                            {formatChatHandle(conv.customerEmail)}
                           </p>
                           <p className="text-xs text-[#39424B] line-clamp-2 mt-1.5">
                             {conv.lastMessage}
@@ -681,7 +674,7 @@ export function MessengerPage() {
                           {activeConv.customerName}
                         </h2>
                         <p className="text-xs text-[#55616D]">
-                          {activeConv.customerEmail} · Status: {activeConv.status}
+                          {formatChatHandle(activeConv.customerEmail)} · Status: {activeConv.status}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">
@@ -795,7 +788,7 @@ export function MessengerPage() {
                     Your Chat with SABAI
                   </h2>
                   <p className="text-xs text-[#55616D]">
-                    Only verified SABAI admins can send official admin replies.
+                    Only authorized SABAI admins can send official admin replies.
                   </p>
                 </div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0E5A7A]">

@@ -50,12 +50,19 @@ export type GalleryCategory =
 
 export interface UserProfile {
   uid: string;
+  username?: string;
   displayName: string;
   email: string;
   phone?: string;
   photoUrl?: string;
   address?: string;
   role: 'customer' | 'admin';
+}
+
+export interface AdminUsernameRecord {
+  username: string;
+  addedBy: string;
+  createdAt?: unknown;
 }
 
 export interface Activity {

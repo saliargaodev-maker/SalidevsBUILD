@@ -13,14 +13,22 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Database, MessageCircle, Plus, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import { Database, ExternalLink, Facebook, KeyRound, MessageCircle, Plus, RefreshCw, Shield, Trash2, UserPlus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { db, isAdminEmail } from '../lib/firebase';
+import {
+  db,
+  DEVELOPER_USERNAME,
+  extractUsernameFromEmail,
+  isDeveloperUsername,
+  isValidUsername,
+  normalizeUsername,
+} from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
 import { usePageMeta } from '../lib/format';
 import { IMAGES } from '../data/seedCatalog';
 import {
   ActivityCategory,
+  AdminUsernameRecord,
   Booking,
   BookingStatus,
   DifficultyLevel,
@@ -39,6 +47,7 @@ import {
 
 type AdminTab =
   | 'overview'
+  | 'admins'
   | 'users'
   | 'bookings'
   | 'orders'
@@ -54,7 +63,9 @@ type AdminTab =
 export function AdminDashboardPage() {
   const {
     user,
+    username,
     authReady,
+    isDeveloper,
     isAdmin,
     activities,
     products,
@@ -70,6 +81,10 @@ export function AdminDashboardPage() {
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
+  const [adminList, setAdminList] = useState<AdminUsernameRecord[]>([]);
+  const [newAdminUsername, setNewAdminUsername] = useState('');
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+  const [adminActionError, setAdminActionError] = useState<string | null>(null);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [registrations, setRegistrations] = useState<EventRegistration[]>([]);
@@ -140,6 +155,22 @@ export function AdminDashboardPage() {
       );
       setInquiries(iSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Inquiry, 'id'>) })));
       setReviews(revSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Review, 'id'>) })));
+
+      if (isDeveloper) {
+        try {
+          const aSnap = await getDocs(query(collection(db, 'adminUsernames'), limit(100)));
+          setAdminList(
+            aSnap.docs.map((d) => ({
+              username: d.id,
+              ...(d.data() as Omit<AdminUsernameRecord, 'username'>),
+            }))
+          );
+        } catch {
+          setAdminList([]);
+        }
+      } else {
+        setAdminList([]);
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'adminCollections');
     } finally {
@@ -151,7 +182,7 @@ export function AdminDashboardPage() {
     if (authReady && isAdmin) {
       void loadAdminRecords();
     }
-  }, [authReady, isAdmin]);
+  }, [authReady, isAdmin, isDeveloper]);
 
   usePageMeta(
     isAdmin ? 'Admin Dashboard' : 'Page Not Found',
@@ -266,6 +297,90 @@ export function AdminDashboardPage() {
     }
   }
 
+  async function handleAddAdmin(e: FormEvent) {
+    e.preventDefault();
+    if (!isDeveloper) return;
+    setAdminActionError(null);
+    const uname = normalizeUsername(newAdminUsername);
+    if (!isValidUsername(uname)) {
+      setAdminActionError('Enter a valid username (3–30 letters, numbers, _ or .).');
+      return;
+    }
+    if (isDeveloperUsername(uname)) {
+      setAdminActionError(`@${DEVELOPER_USERNAME} already has permanent Developer access.`);
+      return;
+    }
+    setAdminActionBusy(true);
+    try {
+      await setDoc(doc(db, 'adminUsernames', uname), {
+        username: uname,
+        addedBy: username || DEVELOPER_USERNAME,
+        createdAt: serverTimestamp(),
+      });
+      const matchedUser = usersList.find(
+        (u) => normalizeUsername(u.username || extractUsernameFromEmail(u.email)) === uname
+      );
+      if (matchedUser) {
+        try {
+          await updateDoc(doc(db, 'users', matchedUser.uid), {
+            role: 'admin',
+            updatedAt: serverTimestamp(),
+          });
+          setUsersList((prev) =>
+            prev.map((u) => (u.uid === matchedUser.uid ? { ...u, role: 'admin' } : u))
+          );
+        } catch {
+          // Non-blocking: adminUsernames record is authoritative in Firestore rules
+        }
+      }
+      setAdminList((prev) => {
+        const filtered = prev.filter((a) => a.username !== uname);
+        return [...filtered, { username: uname, addedBy: username || DEVELOPER_USERNAME }].sort(
+          (a, b) => a.username.localeCompare(b.username)
+        );
+      });
+      setNewAdminUsername('');
+      showToast(`@${uname} added as Admin.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `adminUsernames/${uname}`);
+      setAdminActionError('Could not add admin username. Please try again.');
+    } finally {
+      setAdminActionBusy(false);
+    }
+  }
+
+  async function handleRemoveAdmin(uname: string) {
+    if (!isDeveloper || isDeveloperUsername(uname)) return;
+    setAdminActionBusy(true);
+    setAdminActionError(null);
+    try {
+      await deleteDoc(doc(db, 'adminUsernames', uname));
+      const matchedUser = usersList.find(
+        (u) => normalizeUsername(u.username || extractUsernameFromEmail(u.email)) === uname
+      );
+      if (matchedUser) {
+        try {
+          await updateDoc(doc(db, 'users', matchedUser.uid), {
+            role: 'customer',
+            updatedAt: serverTimestamp(),
+          });
+          setUsersList((prev) =>
+            prev.map((u) => (u.uid === matchedUser.uid ? { ...u, role: 'customer' } : u))
+          );
+        } catch {
+          // Non-blocking
+        }
+      }
+      setAdminList((prev) => prev.filter((a) => a.username !== uname));
+      showToast(`Removed admin access for @${uname}.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `adminUsernames/${uname}`);
+      setAdminActionError('Could not remove admin username. Please try again.');
+    } finally {
+      setAdminActionBusy(false);
+    }
+  }
+
   async function createActivity(e: FormEvent) {
     e.preventDefault();
     const slug = actForm.title
@@ -368,10 +483,14 @@ export function AdminDashboardPage() {
           <div>
             <p className="text-xs font-medium text-[#8ECAE0] mb-1 flex items-center gap-1.5">
               <Shield className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Admin Account · {user.email}</span>
+              <span>
+                {isDeveloper
+                  ? `Developer Account · @${username || DEVELOPER_USERNAME}`
+                  : `Admin Account · @${username || 'admin'}`}
+              </span>
             </p>
             <h1 className="font-display text-3xl font-extrabold tracking-tight">
-              SABAI Administrator Dashboard
+              {isDeveloper ? 'SABAI Developer & Admin Dashboard' : 'SABAI Administrator Dashboard'}
             </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -410,6 +529,9 @@ export function AdminDashboardPage() {
             {(
               [
                 ['overview', 'Totals & Reports'],
+                ...(isDeveloper
+                  ? ([['admins', `Admins (${adminList.length + 1})`]] as Array<[AdminTab, string]>)
+                  : []),
                 ['users', `Registered (${usersList.length})`],
                 ['bookings', `Bookings (${bookings.length})`],
                 ['orders', `Orders (${orders.length})`],
@@ -537,44 +659,188 @@ export function AdminDashboardPage() {
                 </div>
               </div>
             </div>
-          ) : tab === 'users' ? (
-            <div className="space-y-3">
-              {usersList.length === 0 ? (
-                <p className="text-sm text-[#55616D] bg-white border border-[#DDD5C7] p-6">
-                  No registered user profiles yet.
-                </p>
-              ) : (
-                usersList.map((u) => {
-                  const isPrimaryAdmin = isAdminEmail(u.email);
-                  return (
+          ) : tab === 'admins' && isDeveloper ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+              <div className="lg:col-span-5 space-y-5">
+                <form
+                  onSubmit={handleAddAdmin}
+                  className="bg-white border border-[#DDD5C7] p-6 space-y-4"
+                >
+                  <h2 className="font-display text-lg font-bold text-[#0A0D10] flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-[#0E5A7A]" aria-hidden="true" />
+                    <span>Add Admin by Username</span>
+                  </h2>
+                  <p className="text-xs text-[#55616D] leading-relaxed">
+                    Grant Administrator access to any username. If they have not created their
+                    account yet, they will automatically become an Admin once they sign up with that
+                    exact username.
+                  </p>
+                  {adminActionError && (
                     <div
-                      key={u.uid}
+                      role="alert"
+                      className="px-3 py-2 bg-red-50 border border-red-200 text-xs text-red-900"
+                    >
+                      {adminActionError}
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-semibold text-[#14191F] mb-1.5">
+                      Username
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={30}
+                      value={newAdminUsername}
+                      onChange={(e) => setNewAdminUsername(e.target.value)}
+                      placeholder="e.g. kenneth_admin"
+                      className="w-full px-3.5 py-2.5 border border-[#DDD5C7] text-sm focus:outline-none focus:border-[#0E5A7A]"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={adminActionBusy}
+                    className="w-full py-2.5 bg-[#0A0D10] hover:bg-[#0E5A7A] text-white text-xs font-semibold transition-colors disabled:opacity-60"
+                  >
+                    {adminActionBusy ? 'Saving...' : 'Grant Admin Access'}
+                  </button>
+                </form>
+
+                <div className="bg-white border border-[#DDD5C7] p-6 space-y-3">
+                  <h3 className="font-display text-base font-bold text-[#0A0D10] flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-[#0E5A7A]" aria-hidden="true" />
+                    <span>Password Reset Requests</span>
+                  </h3>
+                  <p className="text-xs text-[#55616D] leading-relaxed">
+                    For security, passwords are encrypted and cannot be viewed or retrieved in
+                    readable form. When a user messages the official Facebook Page for a new
+                    password, verify their identity and update or remove their account in{' '}
+                    <strong>Firebase Console → Authentication → Users</strong> so they can set a new
+                    password.
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <a
+                      href={settings.messengerUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0E5A7A] hover:bg-[#09435C] text-white text-xs font-semibold"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Messenger Inbox</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                    <a
+                      href={settings.facebookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#DDD5C7] hover:border-[#0A0D10] text-[#0A0D10] text-xs font-semibold"
+                    >
+                      <Facebook className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Facebook Page</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 space-y-3">
+                <div className="bg-[#0A0D10] text-white border border-[#0A0D10] p-4 flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-bold flex items-center gap-2">
+                      <span>@{DEVELOPER_USERNAME}</span>
+                      <span className="text-[11px] font-medium text-[#8ECAE0]">
+                        · Developer (Protected)
+                      </span>
+                    </p>
+                    <p className="text-xs text-[#CBD2D9] mt-0.5">
+                      Can add or remove administrators and manage the entire platform.
+                    </p>
+                  </div>
+                  <Shield className="w-4 h-4 text-[#8ECAE0] shrink-0" aria-hidden="true" />
+                </div>
+
+                {adminList.length === 0 ? (
+                  <p className="text-sm text-[#55616D] bg-white border border-[#DDD5C7] p-6">
+                    No additional admins added yet. Use the form on the left to add an admin
+                    username.
+                  </p>
+                ) : (
+                  adminList.map((adm) => (
+                    <div
+                      key={adm.username}
                       className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
                     >
                       <div>
                         <p className="text-sm font-bold text-[#0A0D10]">
-                          {u.displayName}{' '}
-                          <span className="text-xs font-normal text-[#0E5A7A]">· {u.role}</span>
+                          @{adm.username}{' '}
+                          <span className="text-xs font-normal text-[#0E5A7A]">· admin</span>
                         </p>
-                        <p className="text-xs text-[#55616D]">
-                          {u.email}
-                          {u.phone ? ` · ${u.phone}` : ''}
-                        </p>
+                        <p className="text-xs text-[#55616D]">Added by @{adm.addedBy}</p>
                       </div>
-                      {!isPrimaryAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => void deleteRecord('users', u.uid)}
-                          className="p-2 text-[#7A848E] hover:text-red-700"
-                          aria-label={`Remove user ${u.displayName}`}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={adminActionBusy}
+                        onClick={() => void handleRemoveAdmin(adm.username)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Remove</span>
+                      </button>
                     </div>
-                  );
-                })
-              )}
+                  ))
+                )}
+              </div>
+            </div>
+          ) : tab === 'users' ? (
+            <div className="space-y-4">
+              <div className="bg-white border border-[#DDD5C7] px-4 py-3 text-xs text-[#55616D] flex items-start gap-2.5">
+                <KeyRound className="w-4 h-4 text-[#0E5A7A] shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  User passwords are never stored in readable form and cannot be viewed here. When a
+                  member messages the official Facebook Page requesting a new password, reset or
+                  delete their account in <strong>Firebase Console → Authentication → Users</strong>.
+                </span>
+              </div>
+              <div className="space-y-3">
+                {usersList.length === 0 ? (
+                  <p className="text-sm text-[#55616D] bg-white border border-[#DDD5C7] p-6">
+                    No registered user profiles yet.
+                  </p>
+                ) : (
+                  usersList.map((u) => {
+                    const displayHandle = u.username || extractUsernameFromEmail(u.email) || '';
+                    const isDevRow = isDeveloperUsername(displayHandle);
+                    return (
+                      <div
+                        key={u.uid}
+                        className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
+                      >
+                        <div>
+                          <p className="text-sm font-bold text-[#0A0D10]">
+                            {u.displayName}{' '}
+                            <span className="text-xs font-normal text-[#0E5A7A]">
+                              · {isDevRow ? 'developer' : u.role}
+                            </span>
+                          </p>
+                          <p className="text-xs text-[#55616D]">
+                            {displayHandle ? `@${displayHandle}` : u.email}
+                            {u.phone ? ` · ${u.phone}` : ''}
+                          </p>
+                        </div>
+                        {!isDevRow && (
+                          <button
+                            type="button"
+                            onClick={() => void deleteRecord('users', u.uid)}
+                            className="p-2 text-[#7A848E] hover:text-red-700"
+                            aria-label={`Remove user ${u.displayName}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           ) : tab === 'bookings' ? (
             <div className="space-y-4">

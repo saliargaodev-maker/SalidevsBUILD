@@ -11,9 +11,9 @@ import {
   where,
 } from 'firebase/firestore';
 import { LogOut, Shield, User as UserIcon } from 'lucide-react';
-import { EmailAuthPanel, VerificationBanner } from '../components/auth/EmailAuthPanel';
+import { EmailAuthPanel } from '../components/auth/EmailAuthPanel';
 import { useApp } from '../context/AppContext';
-import { db } from '../lib/firebase';
+import { db, extractUsernameFromEmail } from '../lib/firebase';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
 import { usePageMeta } from '../lib/format';
 import { Booking, EventRegistration, Order } from '../types/domain';
@@ -21,10 +21,10 @@ import { Booking, EventRegistration, Order } from '../types/domain';
 export function AccountPage() {
   usePageMeta(
     'My Account',
-    'Sign in with your Gmail or username and password to manage your SABAI profile and inquiries.'
+    'Sign in with your username and password to manage your SABAI profile and inquiries.'
   );
 
-  const { user, profile, authReady, emailVerified, isAdmin, logOut, refreshProfile, showToast } =
+  const { user, profile, username, authReady, isAdmin, logOut, refreshProfile, showToast } =
     useApp();
 
   const [tab, setTab] = useState<'bookings' | 'orders' | 'events' | 'profile'>('bookings');
@@ -50,7 +50,7 @@ export function AccountPage() {
   }, [profile]);
 
   useEffect(() => {
-    if (!authReady || !user || !emailVerified) return;
+    if (!authReady || !user) return;
     const uid = user.uid;
     let active = true;
 
@@ -78,7 +78,7 @@ export function AccountPage() {
     return () => {
       active = false;
     };
-  }, [authReady, user, emailVerified]);
+  }, [authReady, user]);
 
   async function saveProfile(e: FormEvent) {
     e.preventDefault();
@@ -151,7 +151,7 @@ export function AccountPage() {
             <UserIcon className="w-10 h-10 text-[#0E5A7A] mx-auto mb-4" aria-hidden="true" />
             <EmailAuthPanel
               title="My Account"
-              subtitle="Sign in or create an account using your Gmail address, optional username, and password."
+              subtitle="Sign in or create an account using your username and password."
             />
           </div>
         </section>
@@ -180,7 +180,9 @@ export function AccountPage() {
               <h1 className="font-display text-2xl font-bold">
                 {profile?.displayName || user.displayName || 'Member'}
               </h1>
-              <p className="text-xs text-[#B0B8C1]">{user.email}</p>
+              <p className="text-xs text-[#B0B8C1]">
+                @{username || profile?.username || extractUsernameFromEmail(user.email) || 'member'}
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -207,7 +209,6 @@ export function AccountPage() {
 
       <section className="py-12 bg-white min-h-[60vh]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-6">
-          {!emailVerified && <VerificationBanner />}
           <div className="flex flex-wrap gap-2 border-b border-[#E9E3D7] pb-4 mb-2">
             {[
               { id: 'bookings', label: `Bookings (${bookings.length})` },

@@ -25,26 +25,35 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isValidId(id) {
       return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidUsername(u) {
+      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-z0-9_.]+$');
+    }
+
+    function isSabaiUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower().matches('^[a-z0-9_.]{3,30}@sabai-users\\.local$');
+    }
+
+    function authUsername() {
+      return request.auth.token.email.lower().split('@')[0];
+    }
+
+    function isDeveloper() {
+      return isSabaiUser() && authUsername() == 'saliargaodev';
+    }
+
     function isAdmin() {
-      return isVerified() &&
-        request.auth.token.email is string &&
-        (
-          request.auth.token.email.lower() == 'saliargaodev@gmail.com' ||
-          request.auth.token.email.lower() == 'callekennethkenneth@gmail.com' ||
-          request.auth.token.email.lower() == 'saliargaoboardridingass@gmail.com'
-        );
+      return isDeveloper()
+        || (isSabaiUser() && exists(/databases/$(database)/documents/adminUsernames/$(authUsername())));
     }
 
     function isOwner(uid) {
-      return isVerified() && request.auth.uid == uid;
+      return isSignedIn() && request.auth.uid == uid;
     }
 
     function isValidString(val, minLen, maxLen) {
@@ -62,8 +71,9 @@ service cloud.firestore {
     // ---------- Entity Validators ----------
     function isValidUser(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'photoUrl', 'address', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'username', 'displayName', 'email', 'phone', 'photoUrl', 'address', 'role', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
+        && isOptionalString(data, 'username', 30)
         && isValidString(data.displayName, 1, 120)
         && isValidString(data.email, 3, 160)
         && isOptionalString(data, 'phone', 40)
@@ -316,7 +326,7 @@ service cloud.firestore {
             && incoming().role == existing().role
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'photoUrl', 'address', 'updatedAt']))
         );
-      allow delete: if isValidId(uid) && isAdmin();
+      allow delete: if isValidId(uid) && isAdmin() && (!('username' in existing()) || existing().username != 'saliargaodev');
     }
 
     match /activities/{activityId} {
@@ -365,19 +375,19 @@ service cloud.firestore {
       allow get: if isValidId(reviewId);
       allow list: if true;
       allow create: if isValidId(reviewId)
-        && isVerified()
+        && isSignedIn()
         && isValidReview(incoming())
         && incoming().userId == request.auth.uid
         && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerified() && existing().userId == request.auth.uid));
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
     }
 
     match /bookings/{bookingId} {
-      allow get: if isValidId(bookingId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(bookingId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(bookingId)
-        && isVerified()
+        && isSignedIn()
         && isValidBooking(incoming())
         && incoming().userId == request.auth.uid
         && incoming().status == 'Pending'
@@ -390,7 +400,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
-          (isVerified()
+          (isSignedIn()
             && existing().userId == request.auth.uid
             && !(existing().status in ['Completed', 'Cancelled'])
             && incoming().status == 'Cancelled'
@@ -400,10 +410,10 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if isValidId(orderId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(orderId)
-        && isVerified()
+        && isSignedIn()
         && isValidOrder(incoming())
         && incoming().userId == request.auth.uid
         && incoming().orderStatus == 'Pending'
@@ -417,7 +427,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
-          (isVerified()
+          (isSignedIn()
             && existing().userId == request.auth.uid
             && existing().orderStatus == 'Pending'
             && incoming().diff(existing()).affectedKeys().hasOnly(['paymentReference', 'paymentStatus', 'updatedAt'])
@@ -427,10 +437,10 @@ service cloud.firestore {
     }
 
     match /eventRegistrations/{regId} {
-      allow get: if isValidId(regId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(regId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(regId)
-        && isVerified()
+        && isSignedIn()
         && isValidEventRegistration(incoming())
         && incoming().userId == request.auth.uid
         && incoming().status == 'Pending'
@@ -440,10 +450,10 @@ service cloud.firestore {
     }
 
     match /inquiries/{inquiryId} {
-      allow get: if isValidId(inquiryId) && isVerified() && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isVerified() && (existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(inquiryId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
       allow create: if isValidId(inquiryId)
-        && isVerified()
+        && isSignedIn()
         && isValidInquiry(incoming())
         && incoming().userId == request.auth.uid
         && incoming().status == 'New'
@@ -454,7 +464,7 @@ service cloud.firestore {
 
     match /conversations/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin() || (isVerified() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidConversation(incoming())
@@ -494,24 +504,17 @@ service cloud.firestore {
       }
     }
 
-    function isValidUsername(u) {
-      return u is string && u.size() >= 3 && u.size() <= 30 && u.matches('^[a-z0-9_.]+$');
-    }
-
-    match /usernames/{username} {
-      allow get: if isValidUsername(username);
-      allow list: if false;
-      allow create: if isValidUsername(username)
-        && isSignedIn()
-        && incoming().keys().hasAll(['uid', 'email', 'createdAt'])
-        && incoming().keys().hasOnly(['uid', 'email', 'createdAt'])
-        && incoming().uid == request.auth.uid
-        && isValidString(incoming().email, 3, 160)
-        && request.auth.token.email is string
-        && incoming().email.lower() == request.auth.token.email.lower()
+    match /adminUsernames/{username} {
+      allow get: if isValidUsername(username) && (isDeveloper() || (isSabaiUser() && authUsername() == username));
+      allow list: if isDeveloper();
+      allow create, update: if isValidUsername(username)
+        && isDeveloper()
+        && incoming().keys().hasAll(['username', 'addedBy', 'createdAt'])
+        && incoming().keys().hasOnly(['username', 'addedBy', 'createdAt'])
+        && incoming().username == username
+        && isValidUsername(incoming().addedBy)
         && incoming().createdAt == request.time;
-      allow update: if false;
-      allow delete: if isValidUsername(username) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow delete: if isValidUsername(username) && isDeveloper() && username != 'saliargaodev';
     }
   }
 }
