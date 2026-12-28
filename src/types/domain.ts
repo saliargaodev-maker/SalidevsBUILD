@@ -240,6 +240,7 @@ export interface SiteSettings {
   mayaDetails: string;
   bankDetails: string;
   announcement: string;
+  heroImageUrl?: string;
 }
 
 export type ChatSenderRole = 'customer' | 'admin' | 'ai';

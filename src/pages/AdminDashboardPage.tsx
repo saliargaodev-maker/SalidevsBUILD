@@ -580,13 +580,44 @@ export function AdminDashboardPage() {
     }
   }
 
+  function buildSettingsPayload(source: SiteSettings) {
+    return {
+      businessName: source.businessName.slice(0, 140),
+      tagline: (source.tagline || '').slice(0, 200),
+      aboutBackground: (source.aboutBackground || '').slice(0, 2000),
+      mission: (source.mission || '').slice(0, 1000),
+      vision: (source.vision || '').slice(0, 1000),
+      contactPhone: source.contactPhone.slice(0, 80),
+      contactEmail: source.contactEmail.slice(0, 160),
+      officeAddress: source.officeAddress.slice(0, 240),
+      facebookUrl: (source.facebookUrl || '').slice(0, 300),
+      messengerUrl: (source.messengerUrl || '').slice(0, 300),
+      gcashDetails: (source.gcashDetails || '').slice(0, 240),
+      mayaDetails: (source.mayaDetails || '').slice(0, 240),
+      bankDetails: (source.bankDetails || '').slice(0, 300),
+      announcement: (source.announcement || '').slice(0, 240),
+      heroImageUrl: (source.heroImageUrl || IMAGES.heroSkim).slice(0, 500),
+      updatedAt: serverTimestamp(),
+    };
+  }
+
+  async function saveHeroImage(url: string) {
+    const next = { ...settingsForm, heroImageUrl: url };
+    setSettingsForm(next);
+    if (!url.trim()) return;
+    try {
+      await setDoc(doc(db, 'siteSettings', 'main'), buildSettingsPayload(next));
+      await refreshCatalog();
+      showToast('Home picture updated.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'siteSettings/main');
+    }
+  }
+
   async function saveSettings(e: FormEvent) {
     e.preventDefault();
     try {
-      await setDoc(doc(db, 'siteSettings', 'main'), {
-        ...settingsForm,
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(doc(db, 'siteSettings', 'main'), buildSettingsPayload(settingsForm));
       await refreshCatalog();
       showToast('Website settings saved.');
     } catch (error) {
@@ -1634,6 +1665,20 @@ export function AdminDashboardPage() {
               className="bg-white border border-[#DDD5C7] p-7 max-w-3xl space-y-5"
             >
               <h2 className="font-display text-xl font-bold">Website, Payment & Social Settings</h2>
+              <div className="p-4 bg-[#F5F2EC] border border-[#DDD5C7] space-y-2">
+                <ImageUploadField
+                  folder="home"
+                  label="Home Page Main Picture (Hero Banner)"
+                  value={settingsForm.heroImageUrl || IMAGES.heroSkim}
+                  previewAlt="Home hero preview"
+                  onChange={(url) => setSettingsForm((prev) => ({ ...prev, heroImageUrl: url }))}
+                  onUploadComplete={(url) => saveHeroImage(url)}
+                />
+                <p className="text-[11px] text-[#55616D]">
+                  Uploads save immediately to the Home page banner. You can also paste a direct
+                  image URL and click Save Settings.
+                </p>
+              </div>
               {(
                 [
                   ['businessName', 'Business Name'],
@@ -1653,7 +1698,7 @@ export function AdminDashboardPage() {
                   <label className="block text-xs font-semibold mb-1">{label}</label>
                   <input
                     type="text"
-                    value={settingsForm[key]}
+                    value={settingsForm[key] || ''}
                     onChange={(e) => setSettingsForm({ ...settingsForm, [key]: e.target.value })}
                     className="w-full px-3.5 py-2 border border-[#DDD5C7] text-sm"
                   />

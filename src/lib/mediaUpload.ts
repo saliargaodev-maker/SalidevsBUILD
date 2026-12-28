@@ -1,7 +1,7 @@
 import { getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { storage } from './firebase';
 
-export type MediaFolder = 'products' | 'activities' | 'events' | 'gallery';
+export type MediaFolder = 'products' | 'activities' | 'events' | 'gallery' | 'home';
 
 const ALLOWED_TYPES = new Set([
   'image/jpeg',

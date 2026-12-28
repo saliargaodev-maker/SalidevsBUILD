@@ -36,6 +36,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   mayaDetails: 'Update in Admin Settings (Maya account name & number)',
   bankDetails: 'Update in Admin Settings (Bank name, account name, account number)',
   announcement: 'Online bookings, shop orders, and event registrations are temporarily unavailable. Contact us directly for inquiries.',
+  heroImageUrl: IMAGES.heroSkim,
 };
 
 export const SEED_ACTIVITIES: Activity[] = [

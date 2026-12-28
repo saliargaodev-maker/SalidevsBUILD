@@ -7,6 +7,7 @@ interface ImageUploadFieldProps {
   folder: MediaFolder;
   value: string;
   onChange: (url: string) => void;
+  onUploadComplete?: (url: string) => void | Promise<void>;
   label?: string;
   previewAlt?: string;
   compact?: boolean;
@@ -19,6 +20,7 @@ export function ImageUploadField({
   folder,
   value,
   onChange,
+  onUploadComplete,
   label = 'Picture',
   previewAlt = 'Uploaded preview',
   compact = false,
@@ -39,6 +41,9 @@ export function ImageUploadField({
     try {
       const url = await uploadImageToStorage(file, folder, setProgress);
       onChange(url);
+      if (onUploadComplete) {
+        await onUploadComplete(url);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload photo.');
     } finally {

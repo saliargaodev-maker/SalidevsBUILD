@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Calendar, Facebook, MessageCircle, ShoppingBag } from 'lucide-react';
+import { ArrowRight, Calendar, Facebook, ImagePlus, MessageCircle, ShoppingBag } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { IMAGES } from '../data/seedCatalog';
 import { usePageMeta } from '../lib/format';
@@ -11,7 +11,7 @@ export function HomePage() {
     'Discover skimboarding, downhill longboarding, surfskating, guided eco-adventures, events, and handcrafted boards in Argao, Cebu, Philippines.'
   );
 
-  const { activities, settings } = useApp();
+  const { activities, settings, isAdmin } = useApp();
 
   const boardriding = activities.filter((a) => a.category === 'boardriding' && a.active).slice(0, 3);
   const adventures = activities.filter((a) => a.category === 'adventure' && a.active).slice(0, 3);
@@ -22,8 +22,8 @@ export function HomePage() {
       <section className="relative min-h-[92vh] w-full flex items-end overflow-hidden bg-[#0A0D10]">
         <div className="absolute inset-0">
           <SmartImage
-            src={IMAGES.heroSkim}
-            alt="Skimboarder carving across crystal-clear shorebreak waves in Argao, Cebu"
+            src={settings.heroImageUrl || IMAGES.heroSkim}
+            alt="Sali Argao Boardriding and Adventures in Argao, Cebu"
             loading="eager"
             className="w-full h-full object-cover object-center hero-kenburns"
           />
@@ -60,6 +60,15 @@ export function HomePage() {
             >
               CONTACT US
             </Link>
+            {isAdmin && (
+              <Link
+                to="/admin?tab=settings"
+                className="inline-flex items-center gap-2 px-5 py-3.5 bg-black/55 hover:bg-[#0E5A7A] text-white border border-white/30 text-xs font-semibold tracking-wide whitespace-nowrap transition-colors"
+              >
+                <ImagePlus className="w-4 h-4" aria-hidden="true" />
+                <span>Change Home Picture</span>
+              </Link>
+            )}
           </div>
         </div>
       </section>
