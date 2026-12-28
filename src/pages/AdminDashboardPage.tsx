@@ -1,5 +1,5 @@
 import { useEffect, useState, FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   addDoc,
   collection,
@@ -14,6 +14,8 @@ import {
 } from 'firebase/firestore';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Database, ExternalLink, Facebook, KeyRound, MessageCircle, Plus, RefreshCw, Shield, Trash2, UserPlus } from 'lucide-react';
+import { ImageUploadField, ItemPhotoButton } from '../components/admin/ImageUploadField';
+import { SmartImage } from '../components/ui/SmartImage';
 import { useApp } from '../context/AppContext';
 import {
   db,
@@ -27,19 +29,23 @@ import { handleFirestoreError, OperationType } from '../lib/firestoreErrors';
 import { usePageMeta } from '../lib/format';
 import { IMAGES } from '../data/seedCatalog';
 import {
+  Activity,
   ActivityCategory,
   AdminUsernameRecord,
   Booking,
   BookingStatus,
   DifficultyLevel,
   EventCategory,
+  EventItem,
   EventRegistration,
   GalleryCategory,
+  GalleryMedia,
   Inquiry,
   LocationCategory,
   Order,
   OrderStatus,
   PaymentStatus,
+  Product,
   Review,
   SiteSettings,
   UserProfile,
@@ -79,7 +85,26 @@ export function AdminDashboardPage() {
     showToast,
   } = useApp();
 
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [searchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') as AdminTab | null;
+  const validTabs: AdminTab[] = [
+    'overview',
+    'admins',
+    'users',
+    'bookings',
+    'orders',
+    'products',
+    'activities',
+    'events',
+    'locations',
+    'gallery',
+    'reviews',
+    'inquiries',
+    'settings',
+  ];
+  const [tab, setTab] = useState<AdminTab>(
+    initialTab && validTabs.includes(initialTab) ? initialTab : 'overview'
+  );
   const [usersList, setUsersList] = useState<UserProfile[]>([]);
   const [adminList, setAdminList] = useState<AdminUsernameRecord[]>([]);
   const [newAdminUsername, setNewAdminUsername] = useState('');
@@ -451,7 +476,11 @@ export function AdminDashboardPage() {
     e.preventDefault();
     try {
       await addDoc(collection(db, 'gallery'), {
-        ...galForm,
+        title: galForm.title.trim().slice(0, 120),
+        category: galForm.category,
+        mediaType: galForm.mediaType,
+        url: (galForm.url.trim() || IMAGES.heroSkim).slice(0, 500),
+        ...(galForm.caption.trim() ? { caption: galForm.caption.trim().slice(0, 400) } : {}),
         createdAt: serverTimestamp(),
       });
       setGalForm({ ...galForm, title: '', caption: '' });
@@ -459,6 +488,95 @@ export function AdminDashboardPage() {
       showToast('Media added to gallery.');
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'gallery');
+    }
+  }
+
+  async function saveProductImage(p: Product, imageUrl: string) {
+    try {
+      await setDoc(doc(db, 'products', p.id), {
+        slug: p.slug,
+        name: p.name.slice(0, 120),
+        category: p.category,
+        description: p.description.slice(0, 2000),
+        pricePhp: Number(p.pricePhp) || 0,
+        stock: Number(p.stock) || 0,
+        ...(p.sizes ? { sizes: p.sizes.slice(0, 10) } : {}),
+        ...(p.colors ? { colors: p.colors.slice(0, 10) } : {}),
+        imageUrl: imageUrl.slice(0, 500),
+        ...(typeof p.featured === 'boolean' ? { featured: p.featured } : {}),
+        active: Boolean(p.active),
+        updatedAt: serverTimestamp(),
+      });
+      await refreshCatalog();
+      showToast(`Photo updated for ${p.name}.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `products/${p.id}`);
+    }
+  }
+
+  async function saveActivityImage(a: Activity, imageUrl: string) {
+    try {
+      await setDoc(doc(db, 'activities', a.id), {
+        slug: a.slug,
+        title: a.title.slice(0, 120),
+        category: a.category,
+        shortDescription: a.shortDescription.slice(0, 240),
+        description: a.description.slice(0, 2500),
+        difficulty: a.difficulty,
+        duration: a.duration.slice(0, 60),
+        locationName: a.locationName.slice(0, 120),
+        pricePhp: Number(a.pricePhp) || 0,
+        availability: a.availability.slice(0, 120),
+        imageUrl: imageUrl.slice(0, 500),
+        ...(a.highlights ? { highlights: a.highlights.slice(0, 10) } : {}),
+        ...(a.safetyNotes ? { safetyNotes: a.safetyNotes.slice(0, 600) } : {}),
+        ...(typeof a.featured === 'boolean' ? { featured: a.featured } : {}),
+        active: Boolean(a.active),
+        updatedAt: serverTimestamp(),
+      });
+      await refreshCatalog();
+      showToast(`Photo updated for ${a.title}.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `activities/${a.id}`);
+    }
+  }
+
+  async function saveEventImage(ev: EventItem, imageUrl: string) {
+    try {
+      await setDoc(doc(db, 'events', ev.id), {
+        title: ev.title.slice(0, 140),
+        category: ev.category,
+        date: ev.date.slice(0, 32),
+        venue: ev.venue.slice(0, 140),
+        description: ev.description.slice(0, 2000),
+        registrationFeePhp: Number(ev.registrationFeePhp) || 0,
+        ...(ev.registrationDetails ? { registrationDetails: ev.registrationDetails.slice(0, 600) } : {}),
+        ...(ev.resultsNotes ? { resultsNotes: ev.resultsNotes.slice(0, 800) } : {}),
+        imageUrl: imageUrl.slice(0, 500),
+        status: ev.status,
+        updatedAt: serverTimestamp(),
+      });
+      await refreshCatalog();
+      showToast(`Photo updated for ${ev.title}.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `events/${ev.id}`);
+    }
+  }
+
+  async function saveGalleryImage(g: GalleryMedia, url: string) {
+    try {
+      await setDoc(doc(db, 'gallery', g.id), {
+        title: g.title.slice(0, 120),
+        category: g.category,
+        mediaType: 'image',
+        url: url.slice(0, 500),
+        ...(g.caption ? { caption: g.caption.slice(0, 400) } : {}),
+        createdAt: serverTimestamp(),
+      });
+      await refreshCatalog();
+      showToast(`Photo updated for ${g.title}.`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `gallery/${g.id}`);
     }
   }
 
@@ -953,15 +1071,33 @@ export function AdminDashboardPage() {
           ) : tab === 'products' ? (
             <div className="space-y-4">
               <p className="text-xs text-[#55616D] bg-white border border-[#DDD5C7] px-4 py-3">
-                Shop catalog is view-only here — adding and removing products are disabled.
+                Shop ordering stays paused — adding and removing products are disabled, but admins
+                can upload or replace product pictures below.
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {products.map((p) => (
-                  <div key={p.id} className="bg-white border border-[#DDD5C7] p-4">
-                    <p className="text-sm font-bold text-[#0A0D10]">{p.name}</p>
-                    <p className="text-xs text-[#55616D] font-mono tabular-nums mt-0.5">
-                      {p.category} · Stock: {p.stock}
-                    </p>
+                  <div
+                    key={p.id}
+                    className="bg-white border border-[#DDD5C7] p-4 flex items-center gap-4"
+                  >
+                    <div className="w-20 h-16 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
+                      <SmartImage
+                        src={p.imageUrl}
+                        alt={p.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-[#0A0D10] truncate">{p.name}</p>
+                      <p className="text-xs text-[#55616D] font-mono tabular-nums mt-0.5 mb-2">
+                        {p.category} · Stock: {p.stock}
+                      </p>
+                      <ItemPhotoButton
+                        folder="products"
+                        label="Upload Picture"
+                        onUploaded={(url) => saveProductImage(p, url)}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1008,6 +1144,13 @@ export function AdminDashboardPage() {
                   onChange={(e) => setActForm({ ...actForm, shortDescription: e.target.value })}
                   className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
                 />
+                <ImageUploadField
+                  folder="activities"
+                  label="Adventure Picture"
+                  value={actForm.imageUrl}
+                  previewAlt={actForm.title || 'Adventure preview'}
+                  onChange={(url) => setActForm({ ...actForm, imageUrl: url })}
+                />
                 <button
                   type="submit"
                   className="w-full py-2.5 bg-[#0A0D10] text-white text-xs font-semibold hover:bg-[#0E5A7A]"
@@ -1021,16 +1164,29 @@ export function AdminDashboardPage() {
                     key={a.id}
                     className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
                   >
-                    <div>
-                      <p className="text-sm font-bold text-[#0A0D10]">{a.title}</p>
-                      <p className="text-xs text-[#55616D] font-mono tabular-nums">
-                        {a.category} · {a.duration}
-                      </p>
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className="w-16 h-12 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
+                        <SmartImage
+                          src={a.imageUrl}
+                          alt={a.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0A0D10] truncate">{a.title}</p>
+                        <p className="text-xs text-[#55616D] font-mono tabular-nums mb-1.5">
+                          {a.category} · {a.duration}
+                        </p>
+                        <ItemPhotoButton
+                          folder="activities"
+                          onUploaded={(url) => saveActivityImage(a, url)}
+                        />
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => void deleteRecord('activities', a.id)}
-                      className="p-2 text-[#7A848E] hover:text-red-700"
+                      className="p-2 text-[#7A848E] hover:text-red-700 shrink-0"
                       aria-label={`Remove ${a.title}`}
                     >
                       <Trash2 className="w-4 h-4" />
@@ -1080,6 +1236,13 @@ export function AdminDashboardPage() {
                     onChange={(e) => setEvtForm({ ...evtForm, description: e.target.value })}
                     className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
                   />
+                  <ImageUploadField
+                    folder="events"
+                    label="Event Picture"
+                    value={evtForm.imageUrl}
+                    previewAlt={evtForm.title || 'Event preview'}
+                    onChange={(url) => setEvtForm({ ...evtForm, imageUrl: url })}
+                  />
                   <button
                     type="submit"
                     className="w-full py-2.5 bg-[#0A0D10] text-white text-xs font-semibold hover:bg-[#0E5A7A]"
@@ -1093,16 +1256,29 @@ export function AdminDashboardPage() {
                       key={ev.id}
                       className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
                     >
-                      <div>
-                        <p className="text-sm font-bold">{ev.title}</p>
-                        <p className="text-xs text-[#55616D] font-mono tabular-nums">
-                          {ev.date} · {ev.venue}
-                        </p>
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div className="w-16 h-12 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
+                          <SmartImage
+                            src={ev.imageUrl}
+                            alt={ev.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold truncate">{ev.title}</p>
+                          <p className="text-xs text-[#55616D] font-mono tabular-nums mb-1.5">
+                            {ev.date} · {ev.venue}
+                          </p>
+                          <ItemPhotoButton
+                            folder="events"
+                            onUploaded={(url) => saveEventImage(ev, url)}
+                          />
+                        </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => void deleteRecord('events', ev.id)}
-                        className="p-2 text-[#7A848E] hover:text-red-700"
+                        className="p-2 text-[#7A848E] hover:text-red-700 shrink-0"
                         aria-label={`Remove ${ev.title}`}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1261,37 +1437,69 @@ export function AdminDashboardPage() {
                   onChange={(e) => setGalForm({ ...galForm, title: e.target.value })}
                   className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
                 />
-                <select
-                  value={galForm.category}
-                  onChange={(e) =>
-                    setGalForm({ ...galForm, category: e.target.value as GalleryCategory })
-                  }
-                  className="w-full px-3 py-2 border border-[#DDD5C7] text-sm bg-white"
-                >
-                  {[
-                    'Skimboarding',
-                    'Longboarding',
-                    'Surfskating',
-                    'Adventures',
-                    'Beaches',
-                    'Mountains',
-                    'Events',
-                    'Community',
-                    'Behind the Scenes',
-                  ].map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  required
-                  placeholder="Media URL"
-                  value={galForm.url}
-                  onChange={(e) => setGalForm({ ...galForm, url: e.target.value })}
-                  className="w-full px-3 py-2 border border-[#DDD5C7] text-xs"
+                <div className="grid grid-cols-2 gap-3">
+                  <select
+                    value={galForm.category}
+                    onChange={(e) =>
+                      setGalForm({ ...galForm, category: e.target.value as GalleryCategory })
+                    }
+                    className="w-full px-3 py-2 border border-[#DDD5C7] text-sm bg-white"
+                  >
+                    {[
+                      'Skimboarding',
+                      'Longboarding',
+                      'Surfskating',
+                      'Adventures',
+                      'Beaches',
+                      'Mountains',
+                      'Events',
+                      'Community',
+                      'Behind the Scenes',
+                    ].map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    value={galForm.mediaType}
+                    onChange={(e) =>
+                      setGalForm({
+                        ...galForm,
+                        mediaType: e.target.value as 'image' | 'video',
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-[#DDD5C7] text-sm bg-white"
+                  >
+                    <option value="image">Photo</option>
+                    <option value="video">Video URL</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Caption (optional)"
+                  value={galForm.caption}
+                  onChange={(e) => setGalForm({ ...galForm, caption: e.target.value })}
+                  className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
                 />
+                {galForm.mediaType === 'image' ? (
+                  <ImageUploadField
+                    folder="gallery"
+                    label="Gallery Photo"
+                    value={galForm.url}
+                    previewAlt={galForm.title || 'Gallery preview'}
+                    onChange={(url) => setGalForm({ ...galForm, url })}
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    required
+                    placeholder="Direct Video URL (https://...)"
+                    value={galForm.url}
+                    onChange={(e) => setGalForm({ ...galForm, url: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#DDD5C7] text-xs"
+                  />
+                )}
                 <button
                   type="submit"
                   className="w-full py-2.5 bg-[#0A0D10] text-white text-xs font-semibold hover:bg-[#0E5A7A]"
@@ -1303,16 +1511,35 @@ export function AdminDashboardPage() {
                 {gallery.map((g) => (
                   <div
                     key={g.id}
-                    className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between"
+                    className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
                   >
-                    <div>
-                      <p className="text-sm font-bold">{g.title}</p>
-                      <p className="text-xs text-[#55616D]">{g.category}</p>
+                    <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                      <div className="w-16 h-12 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden flex items-center justify-center">
+                        {g.mediaType === 'video' ? (
+                          <span className="text-[10px] font-mono text-[#55616D]">VIDEO</span>
+                        ) : (
+                          <SmartImage
+                            src={g.url}
+                            alt={g.title}
+                            className="w-full h-full object-cover"
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold truncate">{g.title}</p>
+                        <p className="text-xs text-[#55616D] mb-1.5">{g.category}</p>
+                        {g.mediaType === 'image' && (
+                          <ItemPhotoButton
+                            folder="gallery"
+                            onUploaded={(url) => saveGalleryImage(g, url)}
+                          />
+                        )}
+                      </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => void deleteRecord('gallery', g.id)}
-                      className="p-2 text-[#7A848E] hover:text-red-700"
+                      className="p-2 text-[#7A848E] hover:text-red-700 shrink-0"
                       aria-label={`Remove ${g.title}`}
                     >
                       <Trash2 className="w-4 h-4" />

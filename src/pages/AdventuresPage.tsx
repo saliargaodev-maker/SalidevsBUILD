@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ImagePlus } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { usePageMeta } from '../lib/format';
 import { SmartImage } from '../components/ui/SmartImage';
@@ -10,7 +11,7 @@ export function AdventuresPage() {
     'Browse guided boardriding, river trekking, hiking, camping, and stand-up paddleboarding adventures in Argao, Cebu.'
   );
 
-  const { activities } = useApp();
+  const { activities, isAdmin } = useApp();
   const [filter, setFilter] = useState<'all' | 'boardriding' | 'adventure'>('all');
 
   const filtered = activities.filter(
@@ -20,15 +21,26 @@ export function AdventuresPage() {
   return (
     <div className="pt-16">
       <section className="bg-[#0A0D10] text-white py-20">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <p className="text-xs font-medium text-[#8ECAE0] mb-3">Guided Experiences</p>
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight">
-            Adventures in Argao, Cebu
-          </h1>
-          <p className="mt-4 text-base text-[#CBD2D9] max-w-2xl leading-relaxed">
-            From coastal sandbars and scenic mountain asphalt to freshwater canyons and sunrise
-            ridge hikes — explore every verified activity led by SABAI.
-          </p>
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-[#8ECAE0] mb-3">Guided Experiences</p>
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight">
+              Adventures in Argao, Cebu
+            </h1>
+            <p className="mt-4 text-base text-[#CBD2D9] max-w-2xl leading-relaxed">
+              From coastal sandbars and scenic mountain asphalt to freshwater canyons and sunrise
+              ridge hikes — explore every verified activity led by SABAI.
+            </p>
+          </div>
+          {isAdmin && (
+            <Link
+              to="/admin?tab=activities"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0E5A7A] hover:bg-[#167DA3] text-white text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto"
+            >
+              <ImagePlus className="w-4 h-4" aria-hidden="true" />
+              <span>Upload / Manage Photos</span>
+            </Link>
+          )}
         </div>
       </section>
 

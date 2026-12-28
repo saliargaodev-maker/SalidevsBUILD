@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ExternalLink, Play, Share2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ExternalLink, ImagePlus, Play, Share2, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { usePageMeta } from '../lib/format';
 import { GalleryCategory, GalleryMedia } from '../types/domain';
@@ -24,7 +25,7 @@ export function GalleryPage() {
     'Browse skimboarding, downhill longboarding, surfskating, Argao beach, mountain river, and community event photos and videos.'
   );
 
-  const { gallery, settings, showToast } = useApp();
+  const { gallery, settings, isAdmin, showToast } = useApp();
   const facebookPhotosUrl = `${settings.facebookUrl.replace(/\/+$/, '')}/photos`;
   const [filter, setFilter] = useState<'All' | GalleryCategory>('All');
   const [lightbox, setLightbox] = useState<GalleryMedia | null>(null);
@@ -52,15 +53,26 @@ export function GalleryPage() {
   return (
     <div className="pt-16">
       <section className="bg-[#0A0D10] text-white py-20">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8">
-          <p className="text-xs font-medium text-[#8ECAE0] mb-3">Media Archive</p>
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight">
-            Photo & Video Gallery
-          </h1>
-          <p className="mt-4 text-base text-[#CBD2D9] max-w-2xl">
-            Moments from Argao’s sandbars, highland asphalt, waterfront concrete lanes, canyon
-            trails, and workshop shaping bench.
-          </p>
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-[#8ECAE0] mb-3">Media Archive</p>
+            <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight">
+              Photo & Video Gallery
+            </h1>
+            <p className="mt-4 text-base text-[#CBD2D9] max-w-2xl">
+              Moments from Argao’s sandbars, highland asphalt, waterfront concrete lanes, canyon
+              trails, and workshop shaping bench.
+            </p>
+          </div>
+          {isAdmin && (
+            <Link
+              to="/admin?tab=gallery"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0E5A7A] hover:bg-[#167DA3] text-white text-xs font-semibold transition-colors whitespace-nowrap self-start sm:self-auto"
+            >
+              <ImagePlus className="w-4 h-4" aria-hidden="true" />
+              <span>Upload Pictures</span>
+            </Link>
+          )}
         </div>
       </section>
 
