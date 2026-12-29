@@ -231,6 +231,8 @@
         "bankDetails": { "type": "string", "maxLength": 300 },
         "announcement": { "type": "string", "maxLength": 240 },
         "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "productsInitialized": { "type": "boolean" },
+        "eventsInitialized": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["businessName", "contactEmail", "contactPhone", "officeAddress", "updatedAt"]

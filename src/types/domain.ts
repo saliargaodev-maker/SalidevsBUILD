@@ -241,6 +241,8 @@ export interface SiteSettings {
   bankDetails: string;
   announcement: string;
   heroImageUrl?: string;
+  productsInitialized?: boolean;
+  eventsInitialized?: boolean;
 }
 
 export type ChatSenderRole = 'customer' | 'admin' | 'ai';

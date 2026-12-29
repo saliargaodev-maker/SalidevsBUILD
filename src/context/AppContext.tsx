@@ -242,16 +242,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         getDoc(doc(db, 'siteSettings', 'main')),
       ]);
 
+      const liveSettings: SiteSettings = setSnap.exists()
+        ? { ...DEFAULT_SITE_SETTINGS, ...(setSnap.data() as Partial<SiteSettings>) }
+        : DEFAULT_SITE_SETTINGS;
+
       let anyLive = false;
       if (!actSnap.empty) {
         setActivities(actSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Activity, 'id'>) })));
         anyLive = true;
       }
-      if (!prodSnap.empty) {
+      if (!prodSnap.empty || liveSettings.productsInitialized) {
         setProducts(prodSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Product, 'id'>) })));
         anyLive = true;
       }
-      if (!evtSnap.empty) {
+      if (!evtSnap.empty || liveSettings.eventsInitialized) {
         setEvents(evtSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<EventItem, 'id'>) })));
         anyLive = true;
       }
@@ -264,7 +268,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         anyLive = true;
       }
       if (setSnap.exists()) {
-        setSettings({ ...DEFAULT_SITE_SETTINGS, ...(setSnap.data() as Partial<SiteSettings>) });
+        setSettings(liveSettings);
         anyLive = true;
       }
       setCatalogSynced(anyLive);
@@ -303,6 +307,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       batch.set(doc(db, 'siteSettings', 'main'), {
         ...DEFAULT_SITE_SETTINGS,
+        productsInitialized: true,
+        eventsInitialized: true,
         updatedAt: serverTimestamp(),
       });
       await batch.commit();

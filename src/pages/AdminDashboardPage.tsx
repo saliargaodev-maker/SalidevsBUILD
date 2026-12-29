@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Database, ExternalLink, Facebook, KeyRound, MessageCircle, Plus, RefreshCw, Shield, Trash2, UserPlus } from 'lucide-react';
@@ -46,10 +47,47 @@ import {
   OrderStatus,
   PaymentStatus,
   Product,
+  ProductCategory,
   Review,
   SiteSettings,
   UserProfile,
 } from '../types/domain';
+
+const PRODUCT_CATEGORIES: ProductCategory[] = [
+  'Skimboards',
+  'Longboards',
+  'Surfskates',
+  'Wheels & Bearings',
+  'Protective Gear',
+  'Apparel',
+  'Accessories',
+];
+
+const EVENT_CATEGORIES: EventCategory[] = [
+  'Skimboarding',
+  'Downhill Longboarding',
+  'Surfskating',
+  'Festival',
+  'Clinic',
+  'Environmental',
+  'Community',
+];
+
+const EVENT_STATUSES: Array<EventItem['status']> = [
+  'Upcoming',
+  'Open for Registration',
+  'Completed',
+];
+
+function toSafeSlug(raw: string, fallbackPrefix: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+    .slice(0, 80);
+  if (cleaned.length >= 2) return cleaned;
+  return `${fallbackPrefix}-${Date.now()}`.slice(0, 80);
+}
 
 type AdminTab =
   | 'overview'
@@ -117,8 +155,15 @@ export function AdminDashboardPage() {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Forms (excluding bookings & shop products)
+  // Forms (bookings stay protected)
   const [settingsForm, setSettingsForm] = useState<SiteSettings>(settings);
+  const [prodForm, setProdForm] = useState({
+    name: '',
+    category: 'Skimboards' as ProductCategory,
+    stock: 1,
+    description: '',
+    imageUrl: IMAGES.productSkim,
+  });
   const [actForm, setActForm] = useState({
     title: '',
     category: 'boardriding' as ActivityCategory,
@@ -136,7 +181,7 @@ export function AdminDashboardPage() {
     category: 'Skimboarding' as EventCategory,
     date: '2027-05-10',
     venue: 'Argao, Cebu',
-    registrationFeePhp: 500,
+    status: 'Upcoming' as EventItem['status'],
     description: '',
     imageUrl: IMAGES.heroSkim,
   });
@@ -307,13 +352,33 @@ export function AdminDashboardPage() {
 
   async function deleteRecord(colName: string, id: string) {
     try {
+      if (colName === 'products' || colName === 'events') {
+        const initialized = await ensureCollectionInitialized(colName, id);
+        if (!initialized) {
+          const flagKey = colName === 'products' ? 'productsInitialized' : 'eventsInitialized';
+          if (!settings[flagKey]) {
+            const checkSnap = await getDocs(query(collection(db, colName), limit(2)));
+            if (checkSnap.size <= 1) {
+              await setDoc(
+                doc(db, 'siteSettings', 'main'),
+                buildSettingsPayload({ ...settings, [flagKey]: true })
+              );
+            }
+          }
+          await deleteDoc(doc(db, colName, id));
+        }
+        await refreshCatalog();
+        showToast(colName === 'products' ? 'Shop item removed.' : 'Event removed.');
+        return;
+      }
+
       await deleteDoc(doc(db, colName, id));
       if (colName === 'users') setUsersList((prev) => prev.filter((u) => u.uid !== id));
       if (colName === 'eventRegistrations')
         setRegistrations((prev) => prev.filter((r) => r.id !== id));
       if (colName === 'inquiries') setInquiries((prev) => prev.filter((i) => i.id !== id));
       if (colName === 'reviews') setReviews((prev) => prev.filter((r) => r.id !== id));
-      if (['activities', 'events', 'locations', 'gallery'].includes(colName)) {
+      if (['activities', 'locations', 'gallery'].includes(colName)) {
         await refreshCatalog();
       }
       showToast('Item removed.');
@@ -437,16 +502,143 @@ export function AdminDashboardPage() {
     }
   }
 
+  function buildProductPayload(p: Omit<Product, 'id'>, imageUrlOverride?: string) {
+    return {
+      slug: toSafeSlug(p.slug || p.name, 'item'),
+      name: p.name.trim().slice(0, 120),
+      category: p.category,
+      description: (p.description.trim() || p.name.trim()).slice(0, 2000),
+      pricePhp: Math.min(500000, Math.max(0, Number(p.pricePhp) || 0)),
+      stock: Math.min(100000, Math.max(0, Math.round(Number(p.stock) || 0))),
+      ...(p.sizes && p.sizes.length > 0 ? { sizes: p.sizes.slice(0, 10) } : {}),
+      ...(p.colors && p.colors.length > 0 ? { colors: p.colors.slice(0, 10) } : {}),
+      imageUrl: (imageUrlOverride || p.imageUrl || IMAGES.productSkim).trim().slice(0, 500),
+      ...(typeof p.featured === 'boolean' ? { featured: p.featured } : {}),
+      active: Boolean(p.active),
+      updatedAt: serverTimestamp(),
+    };
+  }
+
+  function buildEventPayload(ev: Omit<EventItem, 'id'>, imageUrlOverride?: string) {
+    return {
+      title: ev.title.trim().slice(0, 140),
+      category: ev.category,
+      date: ev.date.trim().slice(0, 32),
+      venue: ev.venue.trim().slice(0, 140),
+      description: (ev.description.trim() || ev.title.trim()).slice(0, 2000),
+      registrationFeePhp: Math.min(100000, Math.max(0, Number(ev.registrationFeePhp) || 0)),
+      ...(ev.registrationDetails?.trim()
+        ? { registrationDetails: ev.registrationDetails.trim().slice(0, 600) }
+        : {}),
+      ...(ev.resultsNotes?.trim() ? { resultsNotes: ev.resultsNotes.trim().slice(0, 800) } : {}),
+      imageUrl: (imageUrlOverride || ev.imageUrl || IMAGES.heroSkim).trim().slice(0, 500),
+      status: ev.status,
+      updatedAt: serverTimestamp(),
+    };
+  }
+
+  async function ensureCollectionInitialized(
+    colName: 'products' | 'events',
+    excludeId?: string
+  ): Promise<boolean> {
+    const flagKey = colName === 'products' ? 'productsInitialized' : 'eventsInitialized';
+    if (settings[flagKey]) return false;
+    const snap = await getDocs(query(collection(db, colName), limit(1)));
+    if (!snap.empty) return false;
+
+    const batch = writeBatch(db);
+    if (colName === 'products') {
+      for (const item of products) {
+        if (excludeId && item.id === excludeId) continue;
+        const { id, ...rest } = item;
+        batch.set(doc(db, 'products', id), buildProductPayload(rest));
+      }
+    } else {
+      for (const item of events) {
+        if (excludeId && item.id === excludeId) continue;
+        const { id, ...rest } = item;
+        batch.set(doc(db, 'events', id), buildEventPayload(rest));
+      }
+    }
+    batch.set(
+      doc(db, 'siteSettings', 'main'),
+      buildSettingsPayload({ ...settings, [flagKey]: true })
+    );
+    await batch.commit();
+    return true;
+  }
+
+  async function createProduct(e: FormEvent) {
+    e.preventDefault();
+    const cleanName = prodForm.name.trim();
+    if (cleanName.length < 2) {
+      showToast('Enter a product name (at least 2 characters).');
+      return;
+    }
+    const cleanDescription = prodForm.description.trim() || cleanName;
+    if (cleanDescription.length < 2) {
+      showToast('Enter a short description.');
+      return;
+    }
+    try {
+      await ensureCollectionInitialized('products');
+      await addDoc(
+        collection(db, 'products'),
+        buildProductPayload({
+          slug: toSafeSlug(cleanName, 'item'),
+          name: cleanName,
+          category: prodForm.category,
+          description: cleanDescription,
+          pricePhp: 0,
+          stock: Math.min(100000, Math.max(0, Math.round(Number(prodForm.stock) || 0))),
+          imageUrl: prodForm.imageUrl.trim() || IMAGES.productSkim,
+          featured: false,
+          active: true,
+        })
+      );
+      setProdForm({
+        name: '',
+        category: prodForm.category,
+        stock: 1,
+        description: '',
+        imageUrl: IMAGES.productSkim,
+      });
+      await refreshCatalog();
+      showToast('Shop item added.');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, 'products');
+    }
+  }
+
   async function createEvent(e: FormEvent) {
     e.preventDefault();
+    const cleanTitle = evtForm.title.trim();
+    const cleanVenue = evtForm.venue.trim();
+    const cleanDesc = evtForm.description.trim();
+    if (cleanTitle.length < 2 || cleanVenue.length < 2 || cleanDesc.length < 2) {
+      showToast('Title, venue, and description must each be at least 2 characters.');
+      return;
+    }
     try {
-      await addDoc(collection(db, 'events'), {
+      await ensureCollectionInitialized('events');
+      await addDoc(
+        collection(db, 'events'),
+        buildEventPayload({
+          title: cleanTitle,
+          category: evtForm.category,
+          date: evtForm.date,
+          venue: cleanVenue,
+          description: cleanDesc,
+          registrationFeePhp: 0,
+          imageUrl: evtForm.imageUrl.trim() || IMAGES.heroSkim,
+          status: evtForm.status,
+        })
+      );
+      setEvtForm({
         ...evtForm,
-        registrationFeePhp: Number(evtForm.registrationFeePhp),
-        status: 'Open for Registration',
-        updatedAt: serverTimestamp(),
+        title: '',
+        description: '',
       });
-      setEvtForm({ ...evtForm, title: '', description: '' });
       await refreshCatalog();
       showToast('Event added.');
     } catch (error) {
@@ -493,20 +685,9 @@ export function AdminDashboardPage() {
 
   async function saveProductImage(p: Product, imageUrl: string) {
     try {
-      await setDoc(doc(db, 'products', p.id), {
-        slug: p.slug,
-        name: p.name.slice(0, 120),
-        category: p.category,
-        description: p.description.slice(0, 2000),
-        pricePhp: Number(p.pricePhp) || 0,
-        stock: Number(p.stock) || 0,
-        ...(p.sizes ? { sizes: p.sizes.slice(0, 10) } : {}),
-        ...(p.colors ? { colors: p.colors.slice(0, 10) } : {}),
-        imageUrl: imageUrl.slice(0, 500),
-        ...(typeof p.featured === 'boolean' ? { featured: p.featured } : {}),
-        active: Boolean(p.active),
-        updatedAt: serverTimestamp(),
-      });
+      await ensureCollectionInitialized('products');
+      const { id, ...rest } = p;
+      await setDoc(doc(db, 'products', id), buildProductPayload(rest, imageUrl));
       await refreshCatalog();
       showToast(`Photo updated for ${p.name}.`);
     } catch (error) {
@@ -543,19 +724,9 @@ export function AdminDashboardPage() {
 
   async function saveEventImage(ev: EventItem, imageUrl: string) {
     try {
-      await setDoc(doc(db, 'events', ev.id), {
-        title: ev.title.slice(0, 140),
-        category: ev.category,
-        date: ev.date.slice(0, 32),
-        venue: ev.venue.slice(0, 140),
-        description: ev.description.slice(0, 2000),
-        registrationFeePhp: Number(ev.registrationFeePhp) || 0,
-        ...(ev.registrationDetails ? { registrationDetails: ev.registrationDetails.slice(0, 600) } : {}),
-        ...(ev.resultsNotes ? { resultsNotes: ev.resultsNotes.slice(0, 800) } : {}),
-        imageUrl: imageUrl.slice(0, 500),
-        status: ev.status,
-        updatedAt: serverTimestamp(),
-      });
+      await ensureCollectionInitialized('events');
+      const { id, ...rest } = ev;
+      await setDoc(doc(db, 'events', id), buildEventPayload(rest, imageUrl));
       await refreshCatalog();
       showToast(`Photo updated for ${ev.title}.`);
     } catch (error) {
@@ -597,6 +768,12 @@ export function AdminDashboardPage() {
       bankDetails: (source.bankDetails || '').slice(0, 300),
       announcement: (source.announcement || '').slice(0, 240),
       heroImageUrl: (source.heroImageUrl || IMAGES.heroSkim).slice(0, 500),
+      ...(typeof source.productsInitialized === 'boolean'
+        ? { productsInitialized: source.productsInitialized }
+        : {}),
+      ...(typeof source.eventsInitialized === 'boolean'
+        ? { eventsInitialized: source.eventsInitialized }
+        : {}),
       updatedAt: serverTimestamp(),
     };
   }
@@ -1100,37 +1277,126 @@ export function AdminDashboardPage() {
               )}
             </div>
           ) : tab === 'products' ? (
-            <div className="space-y-4">
+            <div className="space-y-6">
               <p className="text-xs text-[#55616D] bg-white border border-[#DDD5C7] px-4 py-3">
-                Shop ordering stays paused — adding and removing products are disabled, but admins
-                can upload or replace product pictures below.
+                Online ordering and checkout stay paused for customers. Admins can add, remove, and
+                upload pictures for shop items below.
               </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {products.map((p) => (
-                  <div
-                    key={p.id}
-                    className="bg-white border border-[#DDD5C7] p-4 flex items-center gap-4"
-                  >
-                    <div className="w-20 h-16 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
-                      <SmartImage
-                        src={p.imageUrl}
-                        alt={p.name}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold text-[#0A0D10] truncate">{p.name}</p>
-                      <p className="text-xs text-[#55616D] font-mono tabular-nums mt-0.5 mb-2">
-                        {p.category} · Stock: {p.stock}
-                      </p>
-                      <ItemPhotoButton
-                        folder="products"
-                        label="Upload Picture"
-                        onUploaded={(url) => saveProductImage(p, url)}
-                      />
-                    </div>
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                <form
+                  onSubmit={createProduct}
+                  className="lg:col-span-5 bg-white border border-[#DDD5C7] p-6 space-y-4 self-start"
+                >
+                  <h2 className="font-display text-lg font-bold flex items-center gap-2">
+                    <Plus className="w-4 h-4" /> Add Shop Item
+                  </h2>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    placeholder="Item Name (e.g. Carbon Skimboard 51)"
+                    value={prodForm.name}
+                    onChange={(e) => setProdForm({ ...prodForm, name: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      value={prodForm.category}
+                      onChange={(e) =>
+                        setProdForm({ ...prodForm, category: e.target.value as ProductCategory })
+                      }
+                      aria-label="Product category"
+                      className="w-full px-3 py-2 border border-[#DDD5C7] text-sm bg-white"
+                    >
+                      {PRODUCT_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      required
+                      aria-label="Stock quantity"
+                      placeholder="Stock"
+                      value={prodForm.stock}
+                      onChange={(e) =>
+                        setProdForm({ ...prodForm, stock: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      className="w-full px-3 py-2 border border-[#DDD5C7] text-sm font-mono tabular-nums"
+                    />
                   </div>
-                ))}
+                  <textarea
+                    rows={3}
+                    required
+                    minLength={2}
+                    maxLength={2000}
+                    placeholder="Description"
+                    value={prodForm.description}
+                    onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
+                    className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
+                  />
+                  <ImageUploadField
+                    folder="products"
+                    label="Product Picture"
+                    value={prodForm.imageUrl}
+                    previewAlt={prodForm.name || 'Product preview'}
+                    onChange={(url) => setProdForm({ ...prodForm, imageUrl: url })}
+                  />
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 bg-[#0A0D10] text-white text-xs font-semibold hover:bg-[#0E5A7A]"
+                  >
+                    Save Shop Item
+                  </button>
+                </form>
+
+                <div className="lg:col-span-7 space-y-3">
+                  {products.length === 0 ? (
+                    <p className="text-sm text-[#55616D] bg-white border border-[#DDD5C7] p-6">
+                      No shop items yet. Use the form on the left to add one.
+                    </p>
+                  ) : (
+                    products.map((p) => (
+                      <div
+                        key={p.id}
+                        className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="w-20 h-16 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
+                            <SmartImage
+                              src={p.imageUrl}
+                              alt={p.name}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#0A0D10] truncate">{p.name}</p>
+                            <p className="text-xs text-[#55616D] font-mono tabular-nums mt-0.5 mb-1.5">
+                              {p.category} · Stock: {p.stock}
+                            </p>
+                            <ItemPhotoButton
+                              folder="products"
+                              label="Upload Picture"
+                              onUploaded={(url) => saveProductImage(p, url)}
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void deleteRecord('products', p.id)}
+                          className="p-2 text-[#7A848E] hover:text-red-700 shrink-0"
+                          aria-label={`Remove ${p.name}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           ) : tab === 'activities' ? (
@@ -1239,11 +1505,43 @@ export function AdminDashboardPage() {
                   <input
                     type="text"
                     required
+                    minLength={2}
+                    maxLength={140}
                     placeholder="Event Title"
                     value={evtForm.title}
                     onChange={(e) => setEvtForm({ ...evtForm, title: e.target.value })}
                     className="w-full px-3 py-2 border border-[#DDD5C7] text-sm"
                   />
+                  <div className="grid grid-cols-2 gap-3">
+                    <select
+                      value={evtForm.category}
+                      onChange={(e) =>
+                        setEvtForm({ ...evtForm, category: e.target.value as EventCategory })
+                      }
+                      aria-label="Event category"
+                      className="w-full px-3 py-2 border border-[#DDD5C7] text-sm bg-white"
+                    >
+                      {EVENT_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      value={evtForm.status}
+                      onChange={(e) =>
+                        setEvtForm({ ...evtForm, status: e.target.value as EventItem['status'] })
+                      }
+                      aria-label="Event status"
+                      className="w-full px-3 py-2 border border-[#DDD5C7] text-sm bg-white"
+                    >
+                      {EVENT_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <input
                     type="date"
                     required
@@ -1254,6 +1552,8 @@ export function AdminDashboardPage() {
                   <input
                     type="text"
                     required
+                    minLength={2}
+                    maxLength={140}
                     placeholder="Venue"
                     value={evtForm.venue}
                     onChange={(e) => setEvtForm({ ...evtForm, venue: e.target.value })}
@@ -1262,6 +1562,8 @@ export function AdminDashboardPage() {
                   <textarea
                     rows={3}
                     required
+                    minLength={2}
+                    maxLength={2000}
                     placeholder="Description"
                     value={evtForm.description}
                     onChange={(e) => setEvtForm({ ...evtForm, description: e.target.value })}
@@ -1282,40 +1584,46 @@ export function AdminDashboardPage() {
                   </button>
                 </form>
                 <div className="lg:col-span-7 space-y-3">
-                  {events.map((ev) => (
-                    <div
-                      key={ev.id}
-                      className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
-                    >
-                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                        <div className="w-16 h-12 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
-                          <SmartImage
-                            src={ev.imageUrl}
-                            alt={ev.title}
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold truncate">{ev.title}</p>
-                          <p className="text-xs text-[#55616D] font-mono tabular-nums mb-1.5">
-                            {ev.date} · {ev.venue}
-                          </p>
-                          <ItemPhotoButton
-                            folder="events"
-                            onUploaded={(url) => saveEventImage(ev, url)}
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void deleteRecord('events', ev.id)}
-                        className="p-2 text-[#7A848E] hover:text-red-700 shrink-0"
-                        aria-label={`Remove ${ev.title}`}
+                  {events.length === 0 ? (
+                    <p className="text-sm text-[#55616D] bg-white border border-[#DDD5C7] p-6">
+                      No events yet. Use the form on the left to add one.
+                    </p>
+                  ) : (
+                    events.map((ev) => (
+                      <div
+                        key={ev.id}
+                        className="bg-white border border-[#DDD5C7] p-4 flex items-center justify-between gap-4"
                       >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                          <div className="w-16 h-12 shrink-0 border border-[#DDD5C7] bg-[#F5F2EC] overflow-hidden">
+                            <SmartImage
+                              src={ev.imageUrl}
+                              alt={ev.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold truncate">{ev.title}</p>
+                            <p className="text-xs text-[#55616D] font-mono tabular-nums mb-1.5">
+                              {ev.category} · {ev.date} · {ev.venue}
+                            </p>
+                            <ItemPhotoButton
+                              folder="events"
+                              onUploaded={(url) => saveEventImage(ev, url)}
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void deleteRecord('events', ev.id)}
+                          className="p-2 text-[#7A848E] hover:text-red-700 shrink-0"
+                          aria-label={`Remove ${ev.title}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
 
@@ -1692,7 +2000,7 @@ export function AdminDashboardPage() {
                   ['mayaDetails', 'Maya Payment Instructions'],
                   ['bankDetails', 'Bank Transfer Instructions'],
                   ['announcement', 'Homepage Announcement Bar'],
-                ] as Array<[keyof SiteSettings, string]>
+                ] as Array<[Exclude<keyof SiteSettings, 'productsInitialized' | 'eventsInitialized'>, string]>
               ).map(([key, label]) => (
                 <div key={key}>
                   <label className="block text-xs font-semibold mb-1">{label}</label>

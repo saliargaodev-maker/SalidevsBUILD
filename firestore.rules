@@ -251,7 +251,7 @@ service cloud.firestore {
 
     function isValidSiteSettings(data) {
       return data.keys().hasAll(['businessName', 'contactEmail', 'contactPhone', 'officeAddress', 'updatedAt'])
-        && data.keys().hasOnly(['businessName', 'tagline', 'aboutBackground', 'mission', 'vision', 'contactPhone', 'contactEmail', 'officeAddress', 'facebookUrl', 'messengerUrl', 'gcashDetails', 'mayaDetails', 'bankDetails', 'announcement', 'heroImageUrl', 'updatedAt'])
+        && data.keys().hasOnly(['businessName', 'tagline', 'aboutBackground', 'mission', 'vision', 'contactPhone', 'contactEmail', 'officeAddress', 'facebookUrl', 'messengerUrl', 'gcashDetails', 'mayaDetails', 'bankDetails', 'announcement', 'heroImageUrl', 'productsInitialized', 'eventsInitialized', 'updatedAt'])
         && isValidString(data.businessName, 2, 140)
         && isOptionalString(data, 'tagline', 200)
         && isOptionalString(data, 'aboutBackground', 2000)
@@ -267,6 +267,8 @@ service cloud.firestore {
         && isOptionalString(data, 'bankDetails', 300)
         && isOptionalString(data, 'announcement', 240)
         && isOptionalString(data, 'heroImageUrl', 500)
+        && (!('productsInitialized' in data) || data.productsInitialized is bool)
+        && (!('eventsInitialized' in data) || data.eventsInitialized is bool)
         && data.updatedAt is timestamp;
     }
 
